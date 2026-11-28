@@ -235,6 +235,21 @@ Layer 3: browser_exec
 
 **本轮落地/未落地**：双方向均走完——7 条真实落库；冗余审计 349 skill、结晶垃圾 0、`without_keywords` 0、埋藏事实 0，沉淀生成器连跑两次 0 新建（52 NOTE.md 不变），产物只进 `knowledge/`；6 组重复全是 ui-ux-pro-max 工具双目录，保留。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend。
 
+## 2026-11-28 23:00 自学增量（cron 双方向实测：落库 7 条 + 断根修复 without_keywords 18→0）
+
+> 前置自检：`fallback_providers: []`、无 `fallback_model`（零绑定铁律符合）；Gateway launchd `state=running` PID 33836 uptime 2d4h、日志 23:00:52 vs 当前 23:00:55（活）。备份 `~/.hermes/cache/scratch/memory_store.db.bak-20261128-2300`。
+
+**方向二 · 断根（本轮核心）**：冗余审计发现 `without_keywords` 从 0 涨到 **18**。溯源找到根 `~/.hermes/scripts/idle_learning_orchestrator.py::b_paper()`——它把裸 arXiv 标题 + `[摘要]` 自动摘要直插 fact_store，tags 是 raw JSON 数组无 `keywords:` 前缀，绕过 fact_gate（噪声门明确 reject 这一类）。修复：把 B_paper 产物改为落 `~/.hermes/knowledge/arxiv/<date>.md`，不再写 fact_store；端到端实测 `b_paper()` 跑两次 facts 529→529→529（delta 0）、知识文件生成、第二次幂等 0 重写。删除 16 条垃圾事实（1487–1502），修补 2 条实质事实（1507/1508 Skills-over-MCP）的 `keywords:` 前缀。审计归零：351 skill、结晶垃圾 0、`without_keywords` 0、埋藏事实 0；6 组重复仍全是 ui-ux-pro-max 双目录，保留。
+**教训固化**：`without_keywords` 回弹时先 grep 生成器的 `INSERT INTO facts`，别只补标签——只补标签不断根，垃圾会随每晚 idle-learning 重新长回。
+
+**方向一 · 新知识（7 条全过 fact_gate，score 71、带 DB probe max_similarity ≤0.122）**：SQLite 直连落库 **fact_id 1509–1515，库 529→536**，integer ID、FTS 可读。要点：Hermes v0.23.5（11-27，rolls up ~338 PRs，commit a428f5344f77，OSC 7577 / plugin preflight / Interactions API）；skill 无反馈自重写 30 轮平均 -15 分（2611.25534，SkillDiff +4.8）——**L3 必须保留父本 + 写门验证的实证背书**；EvoSkill-S1 五遗传算子 + 跨 bank Fusion 相对 +20.39%（2611.22610）；Zep Agent Skills 只用 verified traces 编译、弱执行器 +4.5~18.8 分（2611.01386）；WebMCP top-10000 仅 15 站有信号（0.15%）、81 个"采纳"里 72 个是同一 ReadMe bundle、真正自研仅 9 个（isWebMCP 11-24）；browser-use 1.0.8 / BU 4.0 默认 + 默认 judge + `Browser(cdp_url=...)` 附着已开页；OSWorld-Verified grader 11-02 变严，跨期分数不可比。
+
+**Hermes 版本线更新**：最新稳定版 **v0.23.5（11-27 发布、11-28 挂 releases、commit a428f5344f77）**，rolls up ~338 PRs since v0.23.4；v0.24.0 才出完整 curated notes。
+
+**WebMCP（用户长期追踪项）**：本轮新增 isWebMCP 11-24 top-10000 普查（0.15%、81 中 72 是 ReadMe bundle、9 真自研、6 站用旧 navigator 面）；与 1370（OT 结束日 2027-03-30）/1445（规范 PR）/1482（top-3000 21/1650=1.3%）互补，均保留不 supersede。Chrome 160 `Tool` 接口（window→source，JSON.stringify 得 {}）从 160.0.8173.0 起，Stable 预计 2027-01-05 移除 window 回退；无 ship 里程碑，未到替代 CDP 时点。
+
+**本轮落地/未落地**：双方向均走完。已落地：B_paper 断根 + 16 垃圾清除 + 2 标签修复 + 7 新知识落库 + SKILL.md 固化。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend。
+
 ## 版本迁移与技术增量（指针）
 
 - Hermes v0.23.0 起旧 `browser_*` 工具全删、只剩 `browser_exec`；盘点迁移清单与 WebMCP / UI-Venus / ARISE / Anchor / MetaAct 等 2026-11 研究结论见 `references/browser-agent-research-2026.md`。写自动化 skill 时勿再引用旧工具名。
