@@ -240,7 +240,7 @@ Layer 3: browser_exec
 > 前置自检：`fallback_providers: []`、无 `fallback_model`（零绑定铁律符合）；Gateway launchd `state=running` PID 33836 uptime 2d4h、日志 23:00:52 vs 当前 23:00:55（活）。备份 `~/.hermes/cache/scratch/memory_store.db.bak-20261128-2300`。
 
 **方向二 · 断根（本轮核心）**：冗余审计发现 `without_keywords` 从 0 涨到 **18**。溯源找到根 `~/.hermes/scripts/idle_learning_orchestrator.py::b_paper()`——它把裸 arXiv 标题 + `[摘要]` 自动摘要直插 fact_store，tags 是 raw JSON 数组无 `keywords:` 前缀，绕过 fact_gate（噪声门明确 reject 这一类）。修复：把 B_paper 产物改为落 `~/.hermes/knowledge/arxiv/<date>.md`，不再写 fact_store；端到端实测 `b_paper()` 跑两次 facts 529→529→529（delta 0）、知识文件生成、第二次幂等 0 重写。删除 16 条垃圾事实（1487–1502），修补 2 条实质事实（1507/1508 Skills-over-MCP）的 `keywords:` 前缀。审计归零：351 skill、结晶垃圾 0、`without_keywords` 0、埋藏事实 0；6 组重复仍全是 ui-ux-pro-max 双目录，保留。
-**教训固化**：`without_keywords` 回弹时先 grep 生成器的 `INSERT INTO facts`，别只补标签——只补标签不断根，垃圾会随每晚 idle-learning 重新长回。
+**教训固化**：`without_keywords` 回弹时先 grep 生成器的 `INSERT INTO facts`，别只补标签——只补标签不断根，垃圾会随每晚 idle-learning 重新长回。本轮同法查出第二个潜在源 `knowledge_miner.py`（硬规则/高频意图/情感分布三处 raw tags），已一并补 `keywords:` 前缀防回弹（当前无活跃 cron 调用它，属前置加固）。
 
 **方向一 · 新知识（7 条全过 fact_gate，score 71、带 DB probe max_similarity ≤0.122）**：SQLite 直连落库 **fact_id 1509–1515，库 529→536**，integer ID、FTS 可读。要点：Hermes v0.23.5（11-27，rolls up ~338 PRs，commit a428f5344f77，OSC 7577 / plugin preflight / Interactions API）；skill 无反馈自重写 30 轮平均 -15 分（2611.25534，SkillDiff +4.8）——**L3 必须保留父本 + 写门验证的实证背书**；EvoSkill-S1 五遗传算子 + 跨 bank Fusion 相对 +20.39%（2611.22610）；Zep Agent Skills 只用 verified traces 编译、弱执行器 +4.5~18.8 分（2611.01386）；WebMCP top-10000 仅 15 站有信号（0.15%）、81 个"采纳"里 72 个是同一 ReadMe bundle、真正自研仅 9 个（isWebMCP 11-24）；browser-use 1.0.8 / BU 4.0 默认 + 默认 judge + `Browser(cdp_url=...)` 附着已开页；OSWorld-Verified grader 11-02 变严，跨期分数不可比。
 
