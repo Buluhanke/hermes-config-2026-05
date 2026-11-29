@@ -368,31 +368,28 @@ class CDP:
                 if not isinstance(geo, dict) or not geo.get("ok"):
                     print(f"[SLIDE] 未定位到滑块元素 (attempt {attempt})")
                     time.sleep(8); continue
-                sx, sy, dist = geo["x"], geo["y"], geo["dist"]
+                sx, sy, dist = int(geo["x"]), int(geo["y"]), int(geo["dist"])
                 print(f"[SLIDE] attempt {attempt}: start=({sx},{sy}) dist={dist}px")
-                # 按下
+                # 按下：button=left 全程按住到释放（CDP 标准按住语义）
                 self.mouse(session, "mousePressed", sx, sy, buttons="1", click_count=1)
-                time.sleep(random.uniform(0.08, 0.18))
-                # 变速轨迹：快-慢-回弹，模拟真人手部加速/犹豫
-                moved = 0.0
-                steps = random.randint(28, 42)
-                for i in range(steps):
-                    t = (i + 1) / steps
-                    base = dist * (1 - (1 - t) ** 2.2)
-                    jitter = random.uniform(-1.5, 1.5) if t < 0.85 else random.uniform(-0.4, 0.4)
-                    nx = sx + base + jitter - moved
-                    ny = sy + random.uniform(-2.0, 2.0)
+                time.sleep(0.1)
+                # S 曲线轨迹（2026-11-28 实测通过；旧纯加速曲线必失败）：
+                #   前段加速 e=2p²，后段减速 e=1-((-2p+2)²)/2，模拟真人起手快/收尾慢。
+                #   阿里 slidedata 的 a/t/n 是轨迹运动学签名，末段不减速必判机器。
+                #   注意：不要用"终点回弹"(先超过再回拉)，该假动作反而触发风控。
+                N = 40
+                for i in range(1, N + 1):
+                    p = i / N
+                    if p < 0.5:
+                        e = 2 * p * p
+                    else:
+                        e = 1 - ((-2 * p + 2) ** 2) / 2
+                    nx = sx + int(dist * e)
+                    ny = sy + random.randint(-1, 1)
                     self.mouse(session, "mouseMoved", nx, ny, buttons="1")
-                    moved = sx + base + jitter
-                    time.sleep(random.uniform(0.008, 0.03) if random.random() > 0.15
-                               else random.uniform(0.06, 0.16))
-                self.mouse(session, "mouseMoved", sx + dist + random.uniform(3, 7),
-                           sy + random.uniform(-1, 1), buttons="1")
-                time.sleep(random.uniform(0.12, 0.25))
-                self.mouse(session, "mouseMoved", sx + dist, sy, buttons="1")
-                time.sleep(random.uniform(0.1, 0.2))
+                    time.sleep(0.012)
                 self.mouse(session, "mouseReleased", sx + dist, sy, buttons="")
-                time.sleep(3.5)
+                time.sleep(3.0)
                 h = self.evaluate(session, "document.documentElement.outerHTML", await_promise=False) or ""
                 if "验证码" not in h:
                     print(f"[SLIDE] 通过 ✓")
@@ -591,13 +588,30 @@ def main():
             ttl = clean_title(c.evaluate(vs, "document.title", await_promise=False) or "")
             href = c.evaluate(vs, "location.href", await_promise=False) or ""
             if "淘宝网" in ttl or "taobao" in href:
-                login_lost_streak += 1
-                print(f"[LOGIN-WALL] {oid} 登录墙商品 (连续{login_lost_streak})")
-                # 不再自动重注：9333 是用户已登录的常驻实例，注入默认 Chrome cookie 读到0个且会污染干净登录态
-                if login_lost_streak >= 5:
-                    print(f"[LOGIN-LOST] 连续5个登录墙(重注无效), 判定会话失效停止")
-                    captcha_flag = "login_lost"; break
-                time.sleep(human_gap(args.gap)); continue
+                # 限流伪装的登录墙(跳 taobao deny) ≠ 真会话失效：先等待+重导航重试一次
+                # （2026-11-28 复盘：旧的连续5个即停，把限流误判为登录失效，大量商品没打开细查）
+                time.sleep(human_gap(args.gap) * 3)
+                c.navigate(vs, url); time.sleep(4)
+                ttl2 = clean_title(c.evaluate(vs, "document.title", await_promise=False) or "")
+                href2 = c.evaluate(vs, "location.href", await_promise=False) or ""
+                ph2 = c.evaluate(vs, "document.documentElement.outerHTML", await_promise=False) or ""
+                if "淘宝网" not in ttl2 and "taobao" not in href2:
+                    # 恢复：本条继续走核验（若又弹验证码则再拖一次）
+                    if "验证码" in ph2:
+                        c.human_slide(vs)
+                        ph2 = c.evaluate(vs, "document.documentElement.outerHTML", await_promise=False) or ""
+                    login_lost_streak = 0
+                    page_html = ph2
+                    body = c.get_sku(vs, oid, timeout=26)
+                    # 落到下面统一核验流程，不 continue
+                else:
+                    login_lost_streak += 1
+                    print(f"[LOGIN-WALL] {oid} 登录墙商品 (连续{login_lost_streak})")
+                    # 不自动重注：9333 是用户已登录常驻实例，注入默认 Chrome cookie 读到0个且污染干净登录态
+                    if login_lost_streak >= 12:
+                        print(f"[LOGIN-LOST] 连续12个登录墙, 判定会话失效停止")
+                        captcha_flag = "login_lost"; break
+                    time.sleep(human_gap(args.gap)); continue
             login_lost_streak = 0
 
             body = c.get_sku(vs, oid, timeout=26)
