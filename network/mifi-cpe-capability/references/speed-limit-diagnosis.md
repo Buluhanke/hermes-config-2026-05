@@ -12,7 +12,15 @@
    - 读法：`/goform/goform_get_cmd_process?cmd=<字段列表>&multi_data=1`
 3. **查远程管理/云控标志**（`js/config/config.js`）：`IS_SUPPORT_REMOTE`、`REMOTE_MANAGEMENT_SUPPORT`、`HAS_TR069`。全为 false 说明固件不支持远程管理 → 不存在云控限速，别去刷去控固件。
 4. **网络锁**：`mc_unlock_nck_time`（网络解锁次数），`UNLOCK_NETWORK` 需要 unlock code；次数为 0 通常表示无锁网，不必解。
-5. 以上全空/关闭 → 结论是链路或 SIM 套餐限速（运营商侧），设备端无解。换卡/换运营商/改善信号才是方向。不要为了「解限速」去刷机。
+5. **查 WiFi 工作频段**：见下节。RedCap 设备硬件双频但固件常默认只开 2.4GHz；2.4G 拥堵下吞吐只有十几 Mbps，是「同卡手机快、CPE 慢」的常见设备侧原因。
+6. 以上全空/关闭且频段已最优 → 结论是链路或 SIM 套餐限速（运营商侧），设备端无解。换卡/换运营商/改善信号才是方向。不要为了「解限速」去刷机。
+
+## WiFi 频段：同卡手机快 / CPE 慢的头号设备侧原因
+
+- 读 `js/config/config.js` 的 `WIFI_HAS_5G`：`!0`（false）表示 UI 层隐藏 5GHz 入口；硬件仍可能双频。例：中兴 F40 / MU3650 用 8800D40L，2.4G 与 5G 各 286Mbps，但不能同时开，必须二选一。
+- 主 SSID 页 `#wifi_main_ssid` 有三个 radio：`wifi_switch_24G_disable`(chip1)、`wifi_switch_5G_enable`(chip2)、`wifi_switch_all_disable`(0)。切 5G = 真实点击 5G radio → 点「应用」，用 CDP `Input.dispatchMouseEvent` + `Input.insertText`，JS 改 `input.value` 不触发 Knockout 绑定。
+- **UI 选中不等于生效**：点应用返回 `{"result":"success"}`、页面变成「5GHz基本设置」都不能证明频段已切。必须读回 `WiFiModuleSwitch`（1=2.4G、2=5G）与 `wifi_5g_enable`；该值会因地区码/DFS 限制或已有 WiFi 客户端连接而回滚到 2.4G，所以切换前先让客户端断开、并核对地区码。
+- 频段选择是设备侧配置而非限速开关；读回无效就恢复原选择，不把半吊子状态留在设备上。
 
 ## 频段锁（可逆调优，非提速捷径）
 
