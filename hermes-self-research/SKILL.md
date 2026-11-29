@@ -111,3 +111,7 @@ web_extract → 走 nous/tencent/hy3:free ✅
 - 升华了哪些 skill
 
 放在 MEMORY.md 当天的条目下。
+
+## cron 上下文只读降级（必知）
+
+fact_store 在 cron/subagent/flush 上下文是只读的，add 会返回 `read-only in this context`。不要反复重试 add：先把完整发现（含精确数字、arxiv id、对 Hermes 的意义、待补写清单）写到 `~/.hermes/cache/self_research/<YYYY-MM-DD>.md`，并在报告里注明「fact_store cron 只读，已落盘待主会话补写」。回到主 agent 会话时再按该文件写入。落盘前用 fact_store search 对 WebMCP/Hermes 版本/harness 进化等高频主题去重——这些主题往往前几轮已写过，只追加真正新的条目。
