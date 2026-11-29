@@ -62,7 +62,7 @@ Mac 版 agent 服务**确实编译进去了**，在 `Contents/Frameworks/libAppB
 **当前状态（2026-11-29，最终结论）**：**Mac 版 11.02.15YM 的 CLI server 实际不会启动**，已实测确认，非端口/CLI目录问题：
 - 已试：彻底退出 App → 9333 全程空闲 → 手动部署 CLI 到 `~/Library/Application Support/Ali1688Buyer/cli/` 并注册 .bash_profile PATH → 重启 → GUI 登录成功 → 9333 仍无监听。
 - 根因：二进制明确 `CLI server disabled in online environment`；环境枚举 `ALBBEnvDaily/ALBBEnvPreRelease/ALBBEnvRelease`，当前 App 判定为 Release(online)，服务被禁用。本地 `ServerTypeConfig.json` 的 `preRelease` 未被识别（二进制里 `preRelease` 字符串 0 次出现）。服务端下发环境覆盖本地配置，无法从本地改。
-- **结论：Mac 版 agent 服务这条路走不通，别再尝试**。找货用 App GUI（真人式：快速搜索→地区筛选→开详情看SKU）或 `cai_find.py`（同源网页版）。别人说"App 自带 agent"指的是 Windows 版/内测环境，Mac 正式版禁用了。
+- **结论：Mac 版 agent 服务这条路走不通，别再尝试**。找货首选 `cai.1688.com`（用户指定通道，见下节），桌面 App GUI 只作人工确认/下单。别人说"App 自带 agent"指的是 Windows 版/内测环境，Mac 正式版禁用了。
 
 ## ⚠️ 9333 端口冲突（本机已踩）
 
@@ -144,6 +144,25 @@ python3 .../cai_find.py "..." --intention deep_search       # AI 深度对比模
 - ✅ 正解：直接开结果页 + 等卡片渲染 + React fiber 取数。像真人看页面，不依赖任何接口/签名/点击。
 
 **限制**：返回的是 AI 推荐商品（未必严格匹配所有规格，如尺寸/厚度/白边需自己按标题判断）；要核验精确 SKU 规格价仍用旧 scraper 的 skuMapOriginal。两者互补。
+
+## 用户指定通道：优先 cai.1688.com（AI 工作台网页版）
+
+用户明确要求找货走买家平台/AI 工作台，不要退回 `s.1688.com` scraper 搜页，也不要用 GUI 逐个点桌面 App：
+- `cai.1688.com` 与桌面 App 同源同登录态、带完整 AI 找货能力；程序化找货最顺。
+- 桌面 App GUI 留给人工确认/下单，不用 cliclick 坐标点选（坐标漂移、中文输入法干扰、窗口焦点易丢）。
+- 用户说「这个是带 AI 功能的网址」「不要用浏览器，用买家平台」→ 落点是 `cai.1688.com`，不是 scraper 搜页。
+
+### 结果页一键地区筛选（江浙沪）
+`cai.1688.com/newOfferSearchResult?q=<词>&intention=fast_search` 加载后顶部有「所在地区」下拉：
+- 元素定位：`[...document.querySelectorAll('div,span')].find(e => e.children.length===0 && e.textContent.trim()==='所在地区')`，取 `getBoundingClientRect` 中心坐标。
+- React 受控组件**不响应 JS `.click()`**；必须用 CDP `Input.dispatchMouseEvent` 派发真实 `mousePressed`/`mouseReleased`（button=left）才展开面板。
+- 面板第一行有现成一级分组「江浙沪」（点一次=上海+江苏+浙江三省），坐标取面板内 `textContent==='江浙沪'` 的叶子元素；不要逐个点省份（逐省点会互相覆盖）。
+- 验证生效：读 `document.body.innerText` 的「已找到 N个」——实测 1615→490。
+- 商品卡片提取直接 `from cai_find import EXTRACT`，不要手写 fiber 遍历：写 `__reactFiber$xxx` 精确前缀会漏，脚本的 `startsWith('__reactFiber')` + DOM 兜底才可靠。
+
+### cai_find.py 返回 0 的处置
+- `deep_search` intention 不渲染标准卡片，返回 0 属正常；找货用默认 `fast_search`。
+- `fast_search` 返回 0 时先别信：手动开结果页等 15s 数 `[class*=offerCardItemMainWrapper]`，实测同一词脚本 0 而页面 20 张卡（异步时机问题）。确认有卡后重跑，或直接在已筛选 tab 上用 `EXTRACT` 取数。
 
 ## 找品策略
 
