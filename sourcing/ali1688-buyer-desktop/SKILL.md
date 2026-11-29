@@ -40,6 +40,30 @@ Qt + CEF 壳（Chromium 108），三个模块：`Ali1688Buyer` / `WW`(旺旺) / 
 - `open_chat`/`send_chat_message`/`silent_send_message` — 卖家聊天；nick 不加 cnalichn 前缀。
 - `search_contact` — 联系人搜索。
 
+## Agent HTTP 服务逆向（2026-11-29，从 libAppBiz.dylib 挖出）
+
+Mac 版 agent 服务**确实编译进去了**，在 `Contents/Frameworks/libAppBiz.dylib`（不是主二进制）。从二进制字符串挖到完整实现：
+
+- 端点：`/tools/list`、`/tools/call`、`/tools/help/<name>`、`/health`（返回 `{"status":"ok","port":...}`）。
+- 请求体真实格式 `{"tool":"<category>/<method>","args":{...}}`——注意脚本发的是 `args` 不是文档写的 `arguments`（文档报错文本仍写 arguments，是 bug）。
+- 启动条件（关键日志字符串）：
+  - `CliServerLifeCycleListener: CLI server disabled in online environment` —— **online 环境禁用**。
+  - `CliServerLifeCycleListener: OnIdentifierPreLogin - registering tools and starting server` —— 服务在**登录事件**时启动。
+  - `CliServerLifeCycleListener: OnIdentifierPreLogout - stopping server` —— 登出停止。
+  - `Failed to start CliNetworkServer on port 9333` —— 端口占用失败。
+- 环境开关：`Contents/Resources/config/ServerTypeConfig.json` = `{"serverType":"preRelease"}`（本机当前就是 preRelease，应允许；若变 online 则禁用，改回 preRelease）。
+- Agent 沙箱：`Contents/Resources/config/AgentSandboxPolicy.json`（globalSwitch=true、cli.enabled=true、allowedTools: dws/lark-cli/node/npm/python/pip）。
+- `deepth_search` 在 product-search.md；CLI 脚本 `infer_category` 没列它，会误判成 `cdp/deepth_search`——要手动传全名 `eservice/deepth_search` 或直接 HTTP。
+- 版本 11.02.15YM（2026-11 从 11.02.14 升级）。
+- App 内入口：左侧栏「工具 → AI 工具」；聊天工具栏「智能助手」。
+- agent 后端日志域名 `cbu-ai-agentic-java.cn-zhangjiakou.log.aliyuncs.com`（本机直连 NetError -102，仅日志上报不影响主功能）。
+- CLI 部署位置：`~/Library/Application Support/Ali1688Buyer/cli/`（当前不存在，说明部署未完成）；也写 `~/.bash_profile` 的 PATH。
+
+**当前状态（2026-11-29，最终结论）**：**Mac 版 11.02.15YM 的 CLI server 实际不会启动**，已实测确认，非端口/CLI目录问题：
+- 已试：彻底退出 App → 9333 全程空闲 → 手动部署 CLI 到 `~/Library/Application Support/Ali1688Buyer/cli/` 并注册 .bash_profile PATH → 重启 → GUI 登录成功 → 9333 仍无监听。
+- 根因：二进制明确 `CLI server disabled in online environment`；环境枚举 `ALBBEnvDaily/ALBBEnvPreRelease/ALBBEnvRelease`，当前 App 判定为 Release(online)，服务被禁用。本地 `ServerTypeConfig.json` 的 `preRelease` 未被识别（二进制里 `preRelease` 字符串 0 次出现）。服务端下发环境覆盖本地配置，无法从本地改。
+- **结论：Mac 版 agent 服务这条路走不通，别再尝试**。找货用 App GUI（真人式：快速搜索→地区筛选→开详情看SKU）或 `cai_find.py`（同源网页版）。别人说"App 自带 agent"指的是 Windows 版/内测环境，Mac 正式版禁用了。
+
 ## ⚠️ 9333 端口冲突（本机已踩）
 
 客户端 agent HTTP 服务固定 9333，而 1688 scraper Chrome 常驻实例也是 9333（~/.chrome_1688_scraper）。端口被占时客户端**静默不启动 agent 服务**（无报错、无监听、`/health` 无响应、CLI 返回空）。
