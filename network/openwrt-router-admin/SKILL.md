@@ -89,8 +89,21 @@ Before configuring any remote-access tunnel, probe reachability with
 `ip route get 8.8.8.8`. A private WAN source behind another gateway (double NAT)
 means a plain WireGuard server is unreachable from outside no matter how good
 the protocol is — choose a hole-punching overlay (Tailscale/ZeroTier) or get an
-upstream port-forward. Full decision table, GL.iNet client-vs-server distinction,
-and the Tailscale-on-OpenWrt procedure live in `references/site-to-site.md`.
+upstream port-forward. A 4G/CGNAT peer has the same constraint from the other
+side: no public IP, so only a hole-punching overlay works. Full decision table,
+GL.iNet client-vs-server distinction, and the Tailscale-on-OpenWrt procedure
+live in `references/site-to-site.md`.
+
+- **An advertised subnet is not an approved subnet.** `Hostinfo.RoutableIPs`
+  (or `tailscale up --advertise-routes`) only records what the node *asks* for.
+  Approval is proven by the subnet appearing in `AllowedIPs` in the control
+  plane's netmap. Check both the router's own `SelfNode.AllowedIPs` and a peer's
+  view; until the subnet is in `AllowedIPs`, no client can route to that LAN.
+- **Verify a site-to-site route from an OFF-LAN client, not a LAN client.** A
+  machine already inside the target subnet reaches `192.168.8.x` over its local
+  interface, so a successful ping there says nothing about the tunnel. Use a 4G
+  phone or another site's node; also confirm the target IP is alive from LAN
+  first (arp/ping), so a dead host is not mistaken for a broken tunnel.
 
 ## References
 
