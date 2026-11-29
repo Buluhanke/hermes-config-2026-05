@@ -250,6 +250,23 @@ Layer 3: browser_exec
 
 **本轮落地/未落地**：双方向均走完。已落地：B_paper 断根 + 16 垃圾清除 + 2 标签修复 + 7 新知识落库 + SKILL.md 固化。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend。
 
+## 2026-11-29 23:00 自学增量（cron 双方向实测：落库 7 条 + 断根修复持续有效）
+
+> 前置自检：`fallback_providers: []`、无 `fallback_model`（零绑定铁律符合）；Gateway launchd `state=running` PID 33836、日志 23:00:10 vs 当前 23:00:28（活）。改库前备份 `memory_store.db.bak-20261129-2300`。
+
+**方向二 · 冗余审计 + 断根复核（本轮无新增垃圾）**：审计 352 skill、结晶垃圾 0、无描述 0、`without_keywords` 0、埋藏事实 0；6 组重复仍是 ui-ux-pro-max 工具双目录（保留）。复核 11-28 的 `b_paper()` 断根修复持续有效：端到端跑两次 facts **547→547→547**（delta 0），产物落 `~/.hermes/knowledge/arxiv/2026-11-29.md`（8 篇），不写 fact_store；`grep INSERT INTO facts` 在生成器里无命中。
+
+**方向一 · 新知识（7 条全过 fact_gate，score 71、带 DB probe max_similarity ≤0.083，无近重复）**：SQLite 直连落库 **fact_id 1520–1526，库 540→547**，integer ID、可读。要点：
+- Hermes 11-29 canary（`canary.20261129T064533Z-v0.23.5`，28 PRs）继续 left-core 迁移；Weixin/QQ Bot 从 0.24.0 默认装；`/reload mcp`、`/reload skills`、`/resume`；修 scratch cleanup 误杀在用 job、拼错工具名误执行；默认插件装 80 profiles 11.6→3.6 min。稳定版仍 v0.23.5（a428f5344f77）。
+- browser-use **1.0.9**（11-26，717694f）：`rotate_proxy(country=None)` 同浏览器换出口 IP 保 tabs/cookies/logins，11 个封锁站点通过率 **48%→62%**；Claude 缓存覆盖 openrouter/bedrock，修 cache_read 恒 0。
+- **引用校准（重要）**：harness-hub 独立复核指出 2611.22299「modular gated 更优」被夸大——Part A gated 40.0%(16/40) 反低于 ungated 42.5%(17/40)、OOD 40% vs 50%；gated 有 100 次 rollout vs 基线 24 且独有 validation split，把 modular 与多搜索混淆；真实优势只有成本 46.7k vs 451.6k tokens/任务。**引用时不能把 gated 当稳定胜出**，与 SKILL 前文"保留父本"结论并存但需标注口径。
+- PASE（2611.14019）：skill 拆文档+可执行程序、只 patch 程序、held-out 不涨回滚，+2.8% → L3 优先写自包含脚本，呼应 MultiLoop"只改 prompt -2.65%"。
+- EvoDisco（2611.22102）：记忆进化做成四算子（Abstract/Refine/Bridge/Reframe）策略发现 + bi-level fitness，ALFWorld 在线 +8.8 / frozen-transfer +12.9 → fact_store 应记"用哪个算子改记忆"的策略。
+- WebMCP（用户长期追踪项）：目录 13,352 站 vs Chrome 156 实测 stock 仅 13/60 站有工具、34 站无 token；213 工具中 71 无 hint、6 标 consequential；`waitForToolsUntil` 从 Chrome 160、最长 10s；OT 149–156/扩 162、Proposed、无 ship 里程碑，未到替代 CDP 时点。
+- Benchmark 引用卫生：benchgap.net 187 个 estimated scores 是预测非实测（GPT-6.2 Astra 93.2% ±8.6pp 低置信），measured 第一仍 Qwen3.8 Max 86.1%（Evidence C）→ 分数必标 measured/estimated + release + step cap。
+
+**本轮落地/未落地**：双方向均走完。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend。
+
 ## 版本迁移与技术增量（指针）
 
 - Hermes v0.23.0 起旧 `browser_*` 工具全删、只剩 `browser_exec`；盘点迁移清单与 WebMCP / UI-Venus / ARISE / Anchor / MetaAct 等 2026-11 研究结论见 `references/browser-agent-research-2026.md`。写自动化 skill 时勿再引用旧工具名。
