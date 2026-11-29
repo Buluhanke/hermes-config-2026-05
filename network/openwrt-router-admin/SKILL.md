@@ -83,12 +83,24 @@ leak. Skip for pure LAN device discovery with no login — use `network-discover
 7. **Roll back** from the local backup if verification fails, and say explicitly
    that the change was reverted.
 
+## Inbound / site-to-site is a different problem from outbound
+
+Before configuring any remote-access tunnel, probe reachability with
+`ip route get 8.8.8.8`. A private WAN source behind another gateway (double NAT)
+means a plain WireGuard server is unreachable from outside no matter how good
+the protocol is — choose a hole-punching overlay (Tailscale/ZeroTier) or get an
+upstream port-forward. Full decision table, GL.iNet client-vs-server distinction,
+and the Tailscale-on-OpenWrt procedure live in `references/site-to-site.md`.
+
 ## References
 
 - `references/vpn-options.md` — decision table for WireGuard/WARP, edgetunnel,
   Proton, VPN Gate, and fixed-IP VPS; which exits are safe for logged-in services.
 - `references/openclash-diagnostics.md` — controller-API recipe for locating a
   selector group stuck on a dead node and switching it back.
+- `references/site-to-site.md` — reachability probe, overlay-vs-native-WG
+  decision table, GL.iNet built-in WG is a client not a server, Tailscale UCI
+  enable flag + subnet-route approval, and the honest partial-setup report.
 
 ## OpenClash tuning that actually works (verified 2026-11-23)
 
