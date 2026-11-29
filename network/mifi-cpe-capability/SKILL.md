@@ -84,6 +84,22 @@ metadata:
 
 **SwitchOption 陷阱**：`setWifiModuleSwitchStatus` 的 SwitchOption 值 0=关、1=2.4G、2=5G、3=全关（别用3，会把WiFi整个关掉）。它没有双频值。
 
+**★双频同开 + 重启不丢：本机实测结论（2026-11-29，最终）**
+
+用户要求 2.4G+5G 同开且重启不掉。逐接口实测后确认：**固件层做不到**，原因定位清晰：
+
+1. `setAccessPointInfo_chip1_2`（`service.setWifiAccessPointInfoBandSteering`，goformId=`setAccessPointInfo_chip1_2`，`ChipIndex:9`）→ **写 NVRAM，真重启保持**。调用后两颗芯片 AP 都开：`AP[0] chip0 band=b sw=1`、`AP[4] chip1 band=a sw=1`，SSID 都是 WIFI6688。实测重启后这两项仍在。
+2. 但**模块总开关 radio（chip1/chip2/chip1_2/0）由 `switchWiFiChip` 控制，返回 success 但重启必回 `0`（WiFi关闭）**。尝试过的持久化手段全部失败：
+   - `SET_NV` 写 `wifi_onoff_state=1` → failure（只读变量）
+   - `WEB_WIFI_PASSWORD_INIT_SET`（setInitPassword）→ success 但不改 `wifi_onoff_state`
+   - `switchWiFiModule` 各 SwitchOption（1/2/chip1/chip2/chip1chip2/3）→ 全 success 但 `wifi_onoff_state` 恒 0
+   - `wifi_start_mode`、`wifi_onoff_state` 都是只读状态反映，无写入接口
+3. 结论：**AP 配置（SSID/密码/双频开关）能持久，但模块总开关不能持久**。所以每次冷启动后 WiFi 默认是关的，用户必须手动点一次 radio（或用脚本开机后调一次 `switchWiFiChip(chip1_2)`）。
+
+**治本方案**：F40 只当 4G 猫（关闭其 WiFi），双频 WiFi 交给支持持久双频的路由器（用户有 GL-BE6500，OpenClash 那台）。不要让 F40 兼做 AP。
+
+**临时方案（重启后需手动补一次）**：重启后用 `ko.dataFor(#wifi_switch_all_enable)` 设 `wifi_enable('chip1_2')` + 真人点 `#wifi_switch_apply`；双频 AP 配置和 SSID 已持久，只需这一步把模块开起来。
+
 **其他已排除的限速项**`flux_data_volume_limit_switch=0`（流量限额关）、`wifi_speed_control_enable` 空（WiFi限速关）、`router_bw_switch=0`（省电限速，SET 被拒）、`IS_SUPPORT_REMOTE:false`/`HAS_TR069:false`（无云控）。
 
 **频段锁**：开发者选项可锁 NR/LTE 频段（如只锁 n78），但 F40 多数地区/卡只注册 n41/B41，锁 n78 无效（会回落）。默认全频段勾选最佳。
