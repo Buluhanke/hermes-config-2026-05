@@ -71,6 +71,9 @@ description: Clash/Mihomo 订阅与客户端配置。Use when 问 Clash 订阅�
 - 官方 release 资产名带版本号：`mihomo-darwin-arm64-v<X.Y.Z>.gz`；不带版本号的 `latest/download/...gz` 会返回 9 字节错误页。先从 GitHub API `/repos/MetaCubeX/mihomo/releases/latest` 取真实资产名。
 - 用 `~/.hermes/scripts/gh_download.py` 下载（直连常比镜像快），gunzip 后 `chmod +x` + `xattr -cr`，放 `~/.hermes/mihomo/`；配置 `config.yaml` 同目录，以 `-d <dir> -f <dir>/config.yaml` 启动。
 - 改配置前先 `grep -n log-level` 确认只有一处；重复 key 会让 mihomo `fatal: mapping key already defined` 直接不启动。
+- **macOS TUN 必须 root 启动**：普通用户跑 mihomo 会报 `configure tun interface: Connect: operation not permitted`，接口根本没建起来；用 `sudo` 或 root LaunchDaemon 启动。
+- **启动前先排重复进程**：两个 mihomo 共用同一份配置会在 9090/7890/1053 报 `bind: address already in use`，新进程看似起来（旧进程仍在应答 API）但实际没加载新配置也没建 TUN。每次启动前 `pgrep -fl mihomo` → `pkill -9 -f mihomo` → `lsof -nP -iTCP:9090 -iTCP:7890 -sTCP:LISTEN` 确认为空。
+- **免费 MASQUE 配置**：`masque-converter.pages.dev` 一键注册可生成 8 节点免费 Clash 配置，比 edgetunnel 合规；生成后需删 `GEOIP,private` 规则并补齐 geoip/geosite 数据文件才能启动。完整 recipe 见 `references/warp-masque.md`。
 - **CF ECH / vless 节点排障**：节点 TCP 端口通但 delay 全 65535 时，先分离传输层与协议层——`openssl s_client -connect <serverIP>:<port> -servername <servername>` 验 TLS 握手，带 `Host` + `--resolve` 的 curl 验 WS Upgrade。两者正常而 mihomo 不通，查 `ech-opts.query-server-name` 的 DNS：国内解析常被污染成只有 HTTPS 记录骨架（无 A/AAAA hint），本机 fake-ip（198.18.x.x）也会把域名指向假 IP。这是定位方向而非已验证解法；未找到可用修复配置时如实说明，不要把调试过程当成功配方交付。
 
 ## 参考
@@ -78,4 +81,5 @@ description: Clash/Mihomo 订阅与客户端配置。Use when 问 Clash 订阅�
 - `references/backup-zip-edit.md` — Clash Mi 备份 zip 编辑流程：生效 profile 定位、节点校验、功能规则补回、重打包
 - `references/ios-clients.md` — iOS 客户端对比、Clash Mi 真实菜单与覆写机制、50MB 内存坑、Apple 推送
 - `references/subscription-privacy.md` — 订阅隐藏方案对比与中间人风险
+- `references/warp-masque.md` — 免费 WARP MASQUE 配置生成、兼容修复、root TUN 启动与吞吐验证 recipe
 - `references/yaml-rebuild.md` — 从聊天粘贴重建 YAML 的完整 recipe

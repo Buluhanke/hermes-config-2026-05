@@ -181,6 +181,9 @@ live in `references/site-to-site.md`.
 - **macOS system-proxy state: `networksetup` and `scutil` can disagree.**
   `networksetup -setwebproxy/-setsecurewebproxy <service> <host> <port>` plus
   `-setproxybypassdomains` writes persistent config, and `networksetup
-  -getwebproxy` may report `Enabled: Yes` while `scutil --proxy` still reports
-  `HTTPEnable: 0`. Treat `scutil` as the effective state apps read and check
-  both before claiming the proxy is live.
+  - `networksetup -getwebproxy` may report `Enabled: Yes` while `scutil --proxy` still reports
+    `HTTPEnable: 0`. Treat `scutil` as the effective state apps read and check
+    both before claiming the proxy is live. Writing the global store with `scutil`
+    gets overwritten by the system daemon; when the two disagree, stop fighting
+    proxy state and use a root TUN client instead — it takes over globally with
+    no dependency on either setting.
