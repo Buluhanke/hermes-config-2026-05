@@ -33,6 +33,7 @@ description: Clash/Mihomo 订阅与客户端配置。Use when 问 Clash 订阅�
 - `url-test` 的 `interval` 至少 120 秒并开 `lazy: true`，`tolerance` 50~100ms。频繁测速既耗套餐流量，也可能触发机场限速。
 - iOS 的 TUN `stack` 只能用 `gvisor`；去掉 `strict-route`，它在 iOS 下容易破坏局域网访问和 Apple 推送。
 - DNS 用 `enhanced-mode: fake-ip`；蜂窝场景关 `dns.ipv6`，避免 AAAA 查询拖慢解析和 IPv6 绕过隧道。
+- `fallback-filter.domain` 里的域名会绕过 fallback DNS、只能用主 nameserver；主 nameserver 若是国内 DoH，被污染的域名列在这里等于锁死污染结果。选择性 TLS 握手失败先查这段 + `nameserver-policy`，并用 `/dns/query` 实测确认，别凭列表推断。
 - 大量同根随机子域（某某.adobestats.io 之类）用一条 `DOMAIN-SUFFIX,<根域>` 通配替代——覆盖等价且省内存。iOS VPN 扩展有约 50MB 内存上限，超了会「一点连接就秒断」。
 - 精简只压同根随机垃圾子域；`🚀 节点选择`（流媒体解锁）、`☁️ CloudFlareCDN`（CF IP 直连）、`GEOIP,CN` 是功能规则，删了会让流媒体不解锁或 CF 站点异常。`RULE-SET,geoip-ruleset-cn` 只替代国内 IP 直连，不替代流媒体解锁规则。
 - 判断覆盖要按根域实测查 `DOMAIN-SUFFIX,<根域>`，别把 `adobe.com` 当成 `adobestats.io` 的子域；`adobe.com` 只有精确规则时，新的 `*.adobe.com` 子域要单独补。

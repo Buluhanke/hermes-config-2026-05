@@ -122,6 +122,7 @@ live in `references/site-to-site.md`.
   - **修测速地址的正确姿势（持久）**：不要手改 yaml（订阅更新会覆盖）。用官方 UCI：`uci set openclash.config.urltest_address_mod='http://connect.rom.miui.com/generate_204'; uci commit openclash`。`yml_rules_change.sh` 在每次配置加载时把该值覆盖到所有 url-test/fallback/load-balance 组的 url 字段。小米 generate_204 实测 0.78s、标准 204、国内可达，优于 Google gstatic（2.1s）+ 被墙风险。可同时 sed 当前 yaml 立即生效，再 `curl -X PUT /configs -d '{"path":"..."}'` 热重载（HTTP 204，**不重启进程、不断 SSH**）。注意 yaml 里 `DOMAIN-SUFFIX,gstatic.com,🚀 节点选择` 是分流规则不是测速地址，别误删。实现定义在 `/usr/share/openclash/yml_rules_change.sh` 约 369–383 行。
   - **主组切自动选路**：把 Selector（如 🚀 节点选择）PUT 成 `{"name":"♻️ 自动选择"}`。批量对 20 个节点跑 `/delay?url=<小米204>` 推动 URLTest 重测（interval 300s 太久）。验证必须看真实下载吞吐 + 出口 IP，不能只看 delay——延迟最低的节点吞吐未必最高，实测自动选路后 1.3–3.9MB/s、出口 CN（比手动挑的德国出口更快）。
   - **先排除底层再怪节点**：国内 CDN（阿里/163 镜像）也只有 20–60KB/s 时，先查路由器 CPU（`top -bn1` 看 %idle）、`/proc/net/dev` 丢包增量、上游网关 ping。若 CPU idle>90%、丢包几乎不涨、网关 <1ms，则路由器/上游健康，瓶颈就在代理节点本身。 NOTE: shell `;` inside `ssh router "cmd1; cmd2"` is eaten by the LOCAL shell — write a script via `ssh router "cat > /tmp/x" <<'EOF'` then `ssh router "sh /tmp/x"`.
+- **OpenClash keeps two config files — edit the one the core actually loads.** UCI `config_path` points at the subscription source `/etc/openclash/config/<name>.yaml`; the running core loads the generated runtime file `/etc/openclash/<name>.yaml`. At startup OpenClash processes the source into the runtime file and injects `dns.enhanced-mode: fake-ip`, `fake-ip-range`, `fake-ip-filter`, `ipv6: false`, `listen`, `respect-rules`, `proxy-server-nameserver`. Editing only the source then hot-reloading that source path (`PUT /configs {"path":"/etc/openclash/config/..."}`) loads an unprocessed config and can take down the entire TUN data plane — even direct LAN requests time out and `ip -br addr` shows no `utun`. Change the running config by editing AND hot-reloading the runtime path, or edit the source and do a full controlled restart. Back up both files first, and after any reload verify `ip -br addr | grep utun` plus one direct request.
 - **Control API hardening**: `external-controller: 0.0.0.0:9090` + `allow-lan: true` exposes the dashboard to the whole LAN. Bind it to localhost via `/etc/openclash/custom/openclash_custom_overwrite.sh` (official overwrite hook, survives subscription updates): `sed -i 's/^external-controller:.*/external-controller: 127.0.0.1:9090/' "$CONFIG_FILE"`. Safe — watchdog and nginx reverse proxy both use `127.0.0.1:$cn_port` already. Verify LAN curl to :9090 is refused, local curl works.
 - **Auto-update subscriptions**: `uci set openclash.config.auto_update=1; uci set openclash.config.auto_update_time=4; uci commit openclash` (must run inside a router-side script, see `;` note above). Dead nodes get rotated out automatically.
 - **Explicit proxy ports can require auth even when TUN proxying works.**
@@ -131,8 +132,15 @@ live in `references/site-to-site.md`.
   while the same request with `-x http://user:pass@127.0.0.1:7890` returns 200,
   and `curl` without `-x` also returns 200 because the TUN path is separate.
   Before blaming nodes or the tunnel, test all three paths (direct, proxy no
-  auth, proxy with auth) to isolate whether auth is the gate. Remote clients
-  must be given the credentials, or use Exit Node mode instead.
+  auth, proxy with auth) to isolate whether auth is the gate. Add a fourth:
+  the same host through the transparent TUN path (no `-x`) versus explicit
+  proxy (`-x http://<router>:7890`). A host returning 200 via explicit proxy
+  but failing with `SSL ... alert handshake failure` transparently has local
+  DNS pollution, not a dead node — the proxy node resolves the name remotely.
+  To remove the auth gate on a trusted LAN: `uci set
+  openclash.@authentication[0].enabled='0'; uci commit openclash`, then a
+  controlled restart; confirm unauthenticated `-x` returns 200. Remote clients
+  otherwise need the credentials, or use Exit Node mode.
 - **Never restart OpenClash inline from the agent** — wrap stop/restart+status check in a router-local script with `timeout 60` so recovery doesn't depend on your link; `sh: out of range` from init.d is benign here, `status: running` is what matters. Alert: the `router_self_proxy` toggle that fixes one symptom can cut the agent's own link — treat it as a self-contained router-side script, never two separate SSH calls.
 
 ## Pitfalls
@@ -164,3 +172,15 @@ live in `references/site-to-site.md`.
   running anything else. Stacking further commands on top of a self-inflicted
   outage turns one recoverable mistake into a long guessing spiral and makes
   the user lose confidence in every later status report.
+- **Selective TLS-handshake failures are DNS pollution until proven otherwise.**
+  When only some domains fail with `sslv3 alert handshake failure` while others
+  return 200 on the same node, inspect resolution before touching routing rules
+  or switching nodes: a domain answering with an IP owned by an unrelated
+  company is the signature of poisoned DNS. Route those clients through an
+  explicit proxy (whose node resolves DNS remotely) or fix the resolver.
+- **macOS system-proxy state: `networksetup` and `scutil` can disagree.**
+  `networksetup -setwebproxy/-setsecurewebproxy <service> <host> <port>` plus
+  `-setproxybypassdomains` writes persistent config, and `networksetup
+  -getwebproxy` may report `Enabled: Yes` while `scutil --proxy` still reports
+  `HTTPEnable: 0`. Treat `scutil` as the effective state apps read and check
+  both before claiming the proxy is live.

@@ -74,3 +74,40 @@ sign that automatic selection is working, not that the setting was lost.
 When reading yaml with grep, write the pattern to a script file and run it on the
 router — `ssh host "grep -E 'a|b' file"` lets the LOCAL shell consume the `|`
 and quotes.
+
+## Selective site failures: DNS pollution vs dead node
+
+Signals that separate this from a policy group pinned to a dead node:
+- Only certain hostnames fail, with `LibreSSL/... alert handshake failure` or an
+  immediate TLS reset, while unrelated foreign sites return 200 through the same
+  node.
+- A failing host resolves to an IP owned by an unrelated company. That is
+  poisoned DNS, not a routing decision.
+- `curl -H "Authorization: Bearer $SEC" --get --data-urlencode name=<host> \
+  http://127.0.0.1:9090/dns/query` shows the bad answer.
+
+Isolation sequence (read-only):
+
+```sh
+# 1. transparent path (TUN / default gateway)
+curl -4 -s -o /dev/null -w '%{http_code} %{errormsg}\n' -m 15 https://www.google.com
+# 2. explicit proxy through the router — remote node resolves DNS
+curl -4 -s -o /dev/null -w '%{http_code} %{errormsg}\n' -m 15 \
+  -x http://<user>:<pass>@<router>:7890 https://www.google.com
+# 3. what the resolver actually says
+curl -s -H "Authorization: Bearer $SEC" --get --data-urlencode \
+  'name=www.google.com' http://127.0.0.1:9090/dns/query
+```
+
+Step 2 returning 200 while step 1 fails proves the node and egress are healthy
+and local DNS is at fault. Fix the client path (explicit/system proxy) or the
+resolver — do not spend time switching nodes or editing routing rules.
+
+Config to inspect, in order: `dns.fallback-filter.domain` (entries there bypass
+fallback DNS and stay on the primary nameserver), `dns.nameserver` (domestic DoH
+can return poisoned answers for foreign domains), then `dns.nameserver-policy`
+overrides. Clearing the domain list alone did not change the poisoned answer in
+practice — confirm each change with `/dns/query` instead of assuming the edit
+took effect. Never call it fixed from one `/dns/query` result: cached answers and
+IPv6 direct egress can keep the failure alive, so verify from the LAN client with
+a fresh connection and check both A and AAAA records.

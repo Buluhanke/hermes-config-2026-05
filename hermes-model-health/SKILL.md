@@ -1,7 +1,7 @@
 ---
 name: hermes-model-health
-description: "模型不可用诊断（零绑定·手动切换）。Use when 模型消失/报错/404/402。"
-version: 2.0.0
+description: "模型诊断、目录刷新与免费模型对比（零绑定）。Use when 模型报错/刷新模型/对比哪个更强。"
+version: 2.2.0
 author: Hermes Agent
 license: MIT
 platforms: [macos, linux]
@@ -17,6 +17,9 @@ triggers:
   - 重新拉取模型
   - 刷新模型列表
   - 列出可用模型
+  - 哪个模型更聪明
+  - 对比模型
+  - 免费模型对比
 ---
 
 # Hermes 模型不可用诊断（零绑定版）
@@ -71,7 +74,7 @@ PY
 
 配方：从 `.env` 读 key（不打印）→ GET `https://inference-api.nousresearch.com/v1/models` 取 `data[].id` 过滤 `:free` → 逐个 POST `/v1/chat/completions` → 记录 HTTP 状态/耗时/回答文本；OpenRouter 同理走 `https://openrouter.ai/api/v1/credits` 与 chat 端点。
 
-**探针铁律（防误判）**：reasoning 模型 `max_tokens` 太小时 token 全花在思考上，`message.content=null`、正文在 `reasoning_content`/`reasoning_details`——按「content 空=失败」会把可用模型误判失效。探针 `max_tokens>=200`，或判 `content`/`reasoning_content` 任一非空即成功。HTTP 200 却解析出 `NoneType` 时先打印原始响应体再下结论。
+**探针铁律（防误判）**：reasoning 模型 `max_tokens` 太小时 token 全花在思考上，`message.content=null`、正文在 `reasoning_content`/`reasoning_details`——按「content 空=失败」会把可用模型误判失效。探针 `max_tokens>=1024`（200/256 对带思维链的模型仍会被耗尽），空 content 要重试一次；或判 `content`/`reasoning_content` 任一非空即成功。HTTP 200 却解析出 `NoneType` 时先打印原始响应体再下结论。
 
 ## 4a. 刷新/列出某 provider 的完整模型目录（不动当前模型）
 
@@ -93,6 +96,26 @@ print(len(models)); print('\n'.join(models))
 
 **交付**：完整清单落盘到 scratch（如 `~/.hermes/cache/scratch/nous_models_<date>.txt`）给一条 MEDIA 链接 + 紧凑统计（总数、`:free` 列表、厂商分布），不贴几百行进对话；不改 model/provider 配置、不开 picker。
 
+## 4b. 对比候选模型「谁更聪明」（轻量实时 A/B，不切主模型）
+
+适用：用户给出若干个 slug 问「哪个更强/更聪明」。lm-eval-harness 那套（MMLU/GSM8K + GPU）不适合这种即时问答；直接用现有登录态打客观题。
+
+步骤：
+1. 取 token：`from hermes_cli.auth import resolve_nous_access_token`（repo 根目录 `sys.path.insert(0,'.')`）。别去 `.env` 找遮罩 key，也别打印 token。
+2. 端点 `POST https://inference-api.nousresearch.com/v1/chat/completions`，`Authorization: Bearer <token>`，`temperature: 0`，`max_tokens: 1024`；urllib 必须传 `context=ssl.create_default_context(cafile=certifi.where())`。
+3. 每题用 `ThreadPoolExecutor(max_workers=模型数)` 并发打，`time.time()` 记延迟；题间 sleep 1–2s，429 用 (0,5,10,20,40)s 退避。
+4. 每题一个 `check(answer)`，逐条存 JSON（model/id/answer/sec/ok/err），别只存汇总——判分出错时要能回看原答案。
+5. 至少两轮：基础题 + 有区分度的陷阱题，否则几个模型都满分无法排序。
+6. 交付：结论先行 + 一张表（各模型两轮得分/合计/平均延迟/失败原因）；区分「答错」与「429/空 content」；注明是自编客观题而非权威 benchmark；不切当前模型。
+
+判分器铁律（判分器比模型更容易出错）：
+- **先独立验答案键与选项集**再计分：经典「标签全错」题从标「混合」盒抽出苹果 ⇒ 标「橘子」盒装的是「混合」；题面选项必须包含正确答案。
+- 同题所有模型一起 FAIL ⇒ 先怀疑 check 或题面，不要写进结论。修好判分器再重跑，重跑数据另存文件，别覆盖第一轮证据。
+- 放宽等价写法：`12/5` / `2.4` / `\frac{12}{5}` 都算对；列表先去空格和引号再比；JSON 数字数组与字符串数组类型不同，`["4"] != [4]`，按题面严格判。
+- 429 / 空 content / SSL 错误记为 `err`，不能记成模型答错；重测后再下能力结论。
+
+可复用脚本：`scripts/nous_model_benchmark.py`（模型列表在文件顶部改）。
+
 ## 5. 常见错误码
 
 | 错误 | 含义 | 处理（只报告，不自动改） |
@@ -101,7 +124,7 @@ print(len(models)); print('\n'.join(models))
 | `404 unavailable for free` | OpenRouter `:free` slug 下线 | 报告同名付费 slug 供用户手动切 |
 | `404 requires credits` | Nous 付费档无余额 | 实时拉免费池给候选，勿据旧清单判定 |
 | `400 missing tags` | Nous 免费 slug 需特殊参数 | 换其他 slug，不硬凑参数 |
-| `SSL CERTIFICATE_VERIFY_FAILED` | 系统 CA 问题 | 用 venv Python 而非系统 Python |
+| `SSL CERTIFICATE_VERIFY_FAILED` | 系统 CA 缺失/代理证书链 | urllib 显式传 `context=ssl.create_default_context(cafile=certifi.where())`；不必换 Python |
 | `403 Forbidden` | key 过期/权限 | 报告需更新 key |
 | `Connection refused` | provider/OmniRoute 挂了 | 报告并等恢复；`curl --max-time 3 http://localhost:20128/health` 查 OmniRoute |
 
@@ -114,3 +137,4 @@ print(len(models)); print('\n'.join(models))
 - v1.0.0：含 fallback 链修复与 model_health 自愈守护架构（已被用户铁律否决）。
 - v2.0.0（2026-11-26）：整篇重写为零绑定诊断版，删除所有自动切换/守护进程指令，保留并强化实时探测、探针防误判、遮罩 key 检测；`references/health-monitoring.md` 同步降级为废弃架构说明。
 - v2.1.0：新增 4a 节——刷新/列出 provider 完整模型目录的正确 API 路径，明确 Nous 目录不落通用缓存、别用交互式 `hermes model --refresh`。
+- v2.2.0：新增 4b 节——多个候选模型「谁更聪明」的轻量实时 A/B 流程与判分器铁律；修正 reasoning 探针 max_tokens 阈值（200→1024）与 SSL 修复方式（certifi CA 而非换 Python）。
