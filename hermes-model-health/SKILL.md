@@ -14,6 +14,9 @@ triggers:
   - HTTP 402
   - HTTP 404 free
   - can only afford
+  - 重新拉取模型
+  - 刷新模型列表
+  - 列出可用模型
 ---
 
 # Hermes 模型不可用诊断（零绑定版）
@@ -70,6 +73,26 @@ PY
 
 **探针铁律（防误判）**：reasoning 模型 `max_tokens` 太小时 token 全花在思考上，`message.content=null`、正文在 `reasoning_content`/`reasoning_details`——按「content 空=失败」会把可用模型误判失效。探针 `max_tokens>=200`，或判 `content`/`reasoning_content` 任一非空即成功。HTTP 200 却解析出 `NoneType` 时先打印原始响应体再下结论。
 
+## 4a. 刷新/列出某 provider 的完整模型目录（不动当前模型）
+
+用户要「重新拉取某 provider 的模型」时，目标是**最新目录 + 证据**，不是切模型。`hermes model --refresh` 是交互式 picker（刷完必须选一个模型），违反零绑定铁律——不要用。
+
+在 repo 根目录直接调底层 API，别手搓 HTTP：
+
+```bash
+cd ~/.hermes/hermes-agent && python3 -c "
+import sys; sys.path.insert(0,'.')
+from hermes_cli.models import clear_provider_models_cache, provider_model_ids
+clear_provider_models_cache('nous')                  # 只清目标 provider
+models = provider_model_ids('nous', force_refresh=True)  # 真正触发 live /v1/models
+print(len(models)); print('\n'.join(models))
+"
+```
+
+**缓存验证坑**：Nous 的目录**不写** `~/.hermes/provider_models_cache.json`（该文件只有 openrouter/openai-api/zai 等 key，清前清后都没有 `nous` 条目）。别靠查这个文件的 key 判断刷新是否生效；`force_refresh=True` 才是实时拉取开关，返回条数与内容就是证据。
+
+**交付**：完整清单落盘到 scratch（如 `~/.hermes/cache/scratch/nous_models_<date>.txt`）给一条 MEDIA 链接 + 紧凑统计（总数、`:free` 列表、厂商分布），不贴几百行进对话；不改 model/provider 配置、不开 picker。
+
 ## 5. 常见错误码
 
 | 错误 | 含义 | 处理（只报告，不自动改） |
@@ -90,3 +113,4 @@ PY
 
 - v1.0.0：含 fallback 链修复与 model_health 自愈守护架构（已被用户铁律否决）。
 - v2.0.0（2026-11-26）：整篇重写为零绑定诊断版，删除所有自动切换/守护进程指令，保留并强化实时探测、探针防误判、遮罩 key 检测；`references/health-monitoring.md` 同步降级为废弃架构说明。
+- v2.1.0：新增 4a 节——刷新/列出 provider 完整模型目录的正确 API 路径，明确 Nous 目录不落通用缓存、别用交互式 `hermes model --refresh`。

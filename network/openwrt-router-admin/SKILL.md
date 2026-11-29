@@ -119,13 +119,21 @@ live in `references/site-to-site.md`.
 
 - **Speed**: the clash API (`curl -H "Authorization: Bearer <secret>" http://127.0.0.1:9090/proxies`, secret from yaml) shows per-node delay. A policy group stuck on a dead/slow node is the usual culprit — PUT it to the fastest alive node via `curl -X PUT .../proxies/<urlencoded-group> -d '{"name":"<node>"}'`. Verify with curl timing before/after.
   - **历史 delay 字段不可信**：很多节点缓存值是 `0`（其实是从没测试成功）或基于 Google `generate_204`（国内必超时，全节点 Timeout）。必须用 `/proxies/<node>/delay?url=<国内可达URL>&timeout=5000` 实测，或更直接：切节点后用真实下载 `curl -o /dev/null -w '%{speed_download}' https://speed.cloudflare.com/__down?bytes=6000000` 比吞吐。实测同一主组换节点 131KB/s → 1065KB/s（8×）。
-  - **修测速地址的正确姿势（持久）**：不要手改 yaml（订阅更新会覆盖）。用官方 UCI：`uci set openclash.config.urltest_address_mod='http://connect.rom.miui.com/generate_204'; uci commit openclash`。`yml_rules_change.sh` 在每次配置加载时把该值覆盖到所有 url-test/fallback/load-balance 组的 url 字段。小米 generate_204 实测 0.78s、标准 204、国内可达，优于 Google gstatic（2.1s）+ 被墙风险。可同时 sed 当前 yaml 立即生效，再 `curl -X PUT /configs -d '{"path":"..."}'` 热重载（HTTP 204，**不重启进程、不断 SSH**）。注意 yaml 里 `DOMAIN-SUFFIX,gstatic.com,🚀 节点选择` 是分流规则不是测速地址，别误删。
+  - **修测速地址的正确姿势（持久）**：不要手改 yaml（订阅更新会覆盖）。用官方 UCI：`uci set openclash.config.urltest_address_mod='http://connect.rom.miui.com/generate_204'; uci commit openclash`。`yml_rules_change.sh` 在每次配置加载时把该值覆盖到所有 url-test/fallback/load-balance 组的 url 字段。小米 generate_204 实测 0.78s、标准 204、国内可达，优于 Google gstatic（2.1s）+ 被墙风险。可同时 sed 当前 yaml 立即生效，再 `curl -X PUT /configs -d '{"path":"..."}'` 热重载（HTTP 204，**不重启进程、不断 SSH**）。注意 yaml 里 `DOMAIN-SUFFIX,gstatic.com,🚀 节点选择` 是分流规则不是测速地址，别误删。实现定义在 `/usr/share/openclash/yml_rules_change.sh` 约 369–383 行。
   - **主组切自动选路**：把 Selector（如 🚀 节点选择）PUT 成 `{"name":"♻️ 自动选择"}`。批量对 20 个节点跑 `/delay?url=<小米204>` 推动 URLTest 重测（interval 300s 太久）。验证必须看真实下载吞吐 + 出口 IP，不能只看 delay——延迟最低的节点吞吐未必最高，实测自动选路后 1.3–3.9MB/s、出口 CN（比手动挑的德国出口更快）。
-  - **持久改测速 URL 用 UCI 不用手改 YAML**：OpenClash 官方选项 `urltest_address_mod` 设为非0 URL 后，每次配置加载自动把 YAML 里所有 health-check/测速 URL（默认 Google `gstatic`，国内必超时）替换成该地址，订阅更新也不覆盖；`uci set openclash.config.urltest_address_mod='http://connect.rom.miui.com/generate_204'; uci commit openclash`（小米 generate_204 实测 0.78s，优于 gstatic 2.1s）。定义见 `/usr/share/openclash/yml_rules_change.sh` 约 369–383 行。2026-11-27 GL-BE6500 实测。
   - **先排除底层再怪节点**：国内 CDN（阿里/163 镜像）也只有 20–60KB/s 时，先查路由器 CPU（`top -bn1` 看 %idle）、`/proc/net/dev` 丢包增量、上游网关 ping。若 CPU idle>90%、丢包几乎不涨、网关 <1ms，则路由器/上游健康，瓶颈就在代理节点本身。 NOTE: shell `;` inside `ssh router "cmd1; cmd2"` is eaten by the LOCAL shell — write a script via `ssh router "cat > /tmp/x" <<'EOF'` then `ssh router "sh /tmp/x"`.
 - **Control API hardening**: `external-controller: 0.0.0.0:9090` + `allow-lan: true` exposes the dashboard to the whole LAN. Bind it to localhost via `/etc/openclash/custom/openclash_custom_overwrite.sh` (official overwrite hook, survives subscription updates): `sed -i 's/^external-controller:.*/external-controller: 127.0.0.1:9090/' "$CONFIG_FILE"`. Safe — watchdog and nginx reverse proxy both use `127.0.0.1:$cn_port` already. Verify LAN curl to :9090 is refused, local curl works.
 - **Auto-update subscriptions**: `uci set openclash.config.auto_update=1; uci set openclash.config.auto_update_time=4; uci commit openclash` (must run inside a router-side script, see `;` note above). Dead nodes get rotated out automatically.
-- **Never restart OpenClash inline from the agent** — wrap stop/restart+status check in a router-local script with `timeout 60` so recovery doesn't depend on your link; `sh: out of range` from init.d is benign here, `status: running` is what matters.
+- **Explicit proxy ports can require auth even when TUN proxying works.**
+  Check `uci show openclash | grep authentication` for
+  `@authentication[N].enabled='1'` with a username/password. When enabled,
+  unauthenticated `curl -x http://127.0.0.1:7890 https://...` returns HTTP 000
+  while the same request with `-x http://user:pass@127.0.0.1:7890` returns 200,
+  and `curl` without `-x` also returns 200 because the TUN path is separate.
+  Before blaming nodes or the tunnel, test all three paths (direct, proxy no
+  auth, proxy with auth) to isolate whether auth is the gate. Remote clients
+  must be given the credentials, or use Exit Node mode instead.
+- **Never restart OpenClash inline from the agent** — wrap stop/restart+status check in a router-local script with `timeout 60` so recovery doesn't depend on your link; `sh: out of range` from init.d is benign here, `status: running` is what matters. Alert: the `router_self_proxy` toggle that fixes one symptom can cut the agent's own link — treat it as a self-contained router-side script, never two separate SSH calls.
 
 ## Pitfalls
 
@@ -151,3 +159,8 @@ live in `references/site-to-site.md`.
 - **Presenting an unfinished attempt as a working recipe** — if setup stops at a
   missing user-supplied credential, record only the steps that ran and say where
   it stopped.
+- **When a diagnostic action itself breaks a working service, stop the sequence
+  and say so immediately** — name what broke and the recovery path before
+  running anything else. Stacking further commands on top of a self-inflicted
+  outage turns one recoverable mistake into a long guessing spiral and makes
+  the user lose confidence in every later status report.

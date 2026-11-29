@@ -401,7 +401,3 @@ hermes gateway restart --yes
 ## 远程配置检查
 
 当无法通过SSH直接访问远程Hermes实例时，参考 `references/remote-config-inspection.md` 中的替代方法和诊断步骤。
-
-## 远程配置检查
-
-当无法通过SSH直接访问远程Hermes实例时，参考 `references/remote-config-inspection.md` 中的替代方法和诊断步骤。
