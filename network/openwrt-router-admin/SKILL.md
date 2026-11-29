@@ -119,6 +119,7 @@ leak. Skip for pure LAN device discovery with no login — use `network-discover
   client traffic; measure the client's exit IP.
 - **Treating the router's own `curl ipinfo.io` as the client result** — on a
   secondary-router setup the router's traffic often takes a different path.
+- **本机有多条 default 路由时，裸 `curl 出口IP` 不代表目标网卡** — en0 / USB 网卡 / TUN 并存时，用 `curl --interface <该网卡IP>` 定向测，并从客户端与路由器两端各测一次；否则会把「这台设备没走代理」误判成节点全挂。
 - **Configuring a VPN before checking whether its exit is a datacenter IP** —
   shared/datacenter exits trigger verification or bans on logged-in AI services;
   choose the exit based on the target service before provisioning.

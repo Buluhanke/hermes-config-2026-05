@@ -65,6 +65,13 @@ description: Clash/Mihomo 订阅与客户端配置。Use when 问 Clash 订阅�
 
 完整流程（定位生效 profile、节点一致性、secret 对齐、重打包校验）见 `references/backup-zip-edit.md`。
 
+## 七、macOS 本地跑 mihomo（订阅调试用）
+
+- 官方 release 资产名带版本号：`mihomo-darwin-arm64-v<X.Y.Z>.gz`；不带版本号的 `latest/download/...gz` 会返回 9 字节错误页。先从 GitHub API `/repos/MetaCubeX/mihomo/releases/latest` 取真实资产名。
+- 用 `~/.hermes/scripts/gh_download.py` 下载（直连常比镜像快），gunzip 后 `chmod +x` + `xattr -cr`，放 `~/.hermes/mihomo/`；配置 `config.yaml` 同目录，以 `-d <dir> -f <dir>/config.yaml` 启动。
+- 改配置前先 `grep -n log-level` 确认只有一处；重复 key 会让 mihomo `fatal: mapping key already defined` 直接不启动。
+- **CF ECH / vless 节点排障**：节点 TCP 端口通但 delay 全 65535 时，先分离传输层与协议层——`openssl s_client -connect <serverIP>:<port> -servername <servername>` 验 TLS 握手，带 `Host` + `--resolve` 的 curl 验 WS Upgrade。两者正常而 mihomo 不通，查 `ech-opts.query-server-name` 的 DNS：国内解析常被污染成只有 HTTPS 记录骨架（无 A/AAAA hint），本机 fake-ip（198.18.x.x）也会把域名指向假 IP。这是定位方向而非已验证解法；未找到可用修复配置时如实说明，不要把调试过程当成功配方交付。
+
 ## 参考
 
 - `references/backup-zip-edit.md` — Clash Mi 备份 zip 编辑流程：生效 profile 定位、节点校验、功能规则补回、重打包
