@@ -58,6 +58,25 @@ return JSON.stringify(rows);
 }catch(e){return JSON.stringify([{ERR:String(e)}]);}
 })()"""
 
+def _extract_items(c, limit):
+    """从当前结果页提取商品（React fiber + DOM 兜底），返回非空则成功。"""
+    r=c.call("Runtime.evaluate",{"expression":EXTRACT,"returnByValue":True})
+    v=(r.get("result",{}).get("result",{}) or {}).get("value") or "[]"
+    try: rows=json.loads(v)
+    except: return []
+    items=[];seen=set()
+    for x in rows:
+        oid=x.get("offerId","")
+        if not oid or oid in seen: continue
+        seen.add(oid)
+        items.append({
+            "offerId":oid,"price":x.get("price",""),
+            "company":clean(x.get("company","")),"title":clean(x.get("title","")),
+            "sales":clean(x.get("sales","")),"repurchase":clean(x.get("repurchase","")),
+            "url":"https://detail.1688.com/offer/"+oid+".html",
+        })
+    return items[:limit]
+
 def find(query, limit=20, intention="fast_search", wait_s=90):
     url="https://cai.1688.com/newOfferSearchResult?q="+urllib.parse.quote(query,safe="")+"&intention="+intention
     req=urllib.request.Request(BASE+"/json/new?"+urllib.parse.quote(url,safe=""),method="PUT")
@@ -67,31 +86,21 @@ def find(query, limit=20, intention="fast_search", wait_s=90):
         c.call("Runtime.enable");c.call("Page.enable")
         deadline=time.time()+wait_s
         last=0
+        items=[]
         while time.time()<deadline:
             time.sleep(4)
             r=c.call("Runtime.evaluate",{"expression":"document.querySelectorAll('[class*=offerCardItemMainWrapper]').length","returnByValue":True})
             n=(r.get("result",{}).get("result",{}) or {}).get("value") or 0
             last=n
             if n>0:
-                break
-        if not last: return []
-        r=c.call("Runtime.evaluate",{"expression":EXTRACT,"returnByValue":True})
-        v=(r.get("result",{}).get("result",{}) or {}).get("value") or "[]"
-        try: rows=json.loads(v)
-        except: return []
-        items=[]
-        seen=set()
-        for x in rows:
-            oid=x.get("offerId","")
-            if not oid or oid in seen: continue
-            seen.add(oid)
-            items.append({
-                "offerId":oid,"price":x.get("price",""),
-                "company":clean(x.get("company","")),"title":clean(x.get("title","")),
-                "sales":clean(x.get("sales","")),"repurchase":clean(x.get("repurchase","")),
-                "url":"https://detail.1688.com/offer/"+oid+".html",
-            })
-        return items[:limit]
+                # 卡片刚挂载时 fiber 数据还没填充完，立刻提取会得到空字段 → 返回0。
+                # 稳等 6 秒再提取，并校验 offerId 非空，否则继续等下一轮。
+                time.sleep(6)
+                items=_extract_items(c, limit)
+                if items:
+                    return items
+                # 空结果 → 继续轮询重试
+        return []
     finally:
         try: urllib.request.urlopen(BASE+"/json/close/"+tab["id"],timeout=5)
         except: pass
