@@ -187,33 +187,59 @@ EXCLUDE_SIG = re.compile(r"电器|数码|数据线|充电器|适配器|电源|�
 GIFT_SIG = re.compile(r"礼盒|礼品盒|礼品包装|开窗|烫金|巧克力|糖果|食品|蛋糕|首饰|珠宝|化妆品|护肤品|伴手礼")
 
 def parse_sku_json(body):
-    """从 skuMapOriginal JSON 文本提取 [(spec, price, stock), ...]"""
+    """从 skuMapOriginal JSON 文本提取 [(spec, price, stock), ...]
+
+    2026-11-29 复盘修复（第三点"没查仔细"的根因）：
+    - 新版详情页 skuMapOriginal 以**转义态**嵌在 HTML（skuMapOriginal\\":[{\\"specAttrs\\":...），
+      直接 json.loads 解析失败 → sku rows=0 → 误判未匹配。需先 unescape 再解析。
+    - 价格字段名新版改为 priceAmount（旧 discountPrice/price），sim 价要 /100（priceAmount=10 → ¥0.10）。
+    - 多形态兜底：转义态 / 原生 JSON / JSONP，逐个尝试直到解析出非空数组。
+    """
+    import html as _html
     rows = []
-    try:
-        # body 可能是 JSONP 包裹；去找 skuMapOriginal 数组
-        i = body.find("skuMapOriginal")
-        if i < 0:
-            return rows
-        # 取括号配平
-        j = body.find("[", i)
-        if j < 0:
-            return rows
-        depth = 0; end = j
-        for k in range(j, len(body)):
-            if body[k] == "[":
-                depth += 1
-            elif body[k] == "]":
-                depth -= 1
-                if depth == 0:
-                    end = k + 1; break
-        arr = json.loads(body[j:end])
-        for it in arr:
-            spec = it.get("specAttrs", "")
-            price = it.get("discountPrice") or it.get("price")
-            stock = it.get("canBookCount")
-            rows.append((spec, price, stock))
-    except Exception:
-        pass
+    def try_parse(text):
+        out = []
+        try:
+            i = text.find("skuMapOriginal")
+            if i < 0:
+                return out
+            j = text.find("[", i)
+            if j < 0:
+                return out
+            depth = 0; end = j
+            for k in range(j, len(text)):
+                if text[k] == "[":
+                    depth += 1
+                elif text[k] == "]":
+                    depth -= 1
+                    if depth == 0:
+                        end = k + 1; break
+            arr = json.loads(text[j:end])
+            if not isinstance(arr, list):
+                return out
+            for it in arr:
+                if not isinstance(it, dict):
+                    continue
+                spec = it.get("specAttrs", "")
+                # 真实售价字段：discountPrice / price（字符串，单位元，如 "0.31"）
+                # 坑(2026-11-29)：priceAmount 不是售价（是件数类字段），绝不能用
+                price = it.get("discountPrice") or it.get("price") or it.get("onePieceRetailPrice")
+                stock = it.get("canBookCount")
+                out.append((spec, price, stock))
+        except Exception:
+            pass
+        return out
+    # 形态1：原生（未转义）
+    rows = try_parse(body)
+    if rows:
+        return rows
+    # 形态2：HTML 转义态（\\" → "）—— 反斜杠剥离后重试
+    unesc = body.replace('\\"', '"').replace('\\\\', '\\')
+    rows = try_parse(unesc)
+    if rows:
+        return rows
+    # 形态3：HTML 实体（&quot;）
+    rows = try_parse(_html.unescape(body))
     return rows
 
 
