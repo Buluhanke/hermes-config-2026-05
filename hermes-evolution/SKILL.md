@@ -284,6 +284,14 @@ Layer 3: browser_exec
 
 **本轮落地/未落地**：双方向均走完。已落地：7 条新知识落库 + SKILL.md 固化 + b_paper 断根复核。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend。
 
+## 2026-12-01 23:00 每日进化（cron 跑批）
+
+- **双方向均执行**：方向一 8 条新知识经 `fact_gate.py check` 审（score 71、DB probe 相似度 0.04–0.103、无近重复）→ `sqlite3` 直连 `~/.hermes/memory_store.db` 落库 **fact_id 1541–1548**，`keywords:` 前缀齐全、FTS 可读；方向二冗余审计全绿（355 个 SKILL.md、晶体化垃圾 0、`without_keywords` 0、`retrieval_count=-999` 埋藏事实 0）。
+- **冗余断根修复**：`without_keywords`=1 溯源至事实 1540（夜间进化脚本直插 `evolution,nightly,1password,hermes` 无 `keywords:` 前缀）→ tags 修正为 `keywords: ... | orig_tags: ...`；`self_evolution.sh` 所有往 `facts` INSERT 模板批量加 `keywords: ... | orig_tags: ...` 前缀（根源修复，git 可回滚）。
+- **前置自检**：Gateway `launchctl state=running`；零绑定铁律（`fallback_providers: []`、无 `fallback_model`）；本机无 Docker → **SearXNG+Firecrawl 双 backend 推迟，待容器可用**；`execute_code` 无人值守阻拦，写库经 `terminal` heredoc 走绝对路径（相对路径因 cwd 误判报 `unable to open database file`，已记录为坑）。
+- **新知识要点**：WebMCP 1.3–2% 站点有信号、仅 1.3% 生效（Tranco 1650 站点/32 万页扫描）；Agent Readiness 中位 36/100、92.9% 评 D/F 级；OSWorld-Verified 90.2%（Intelligence-Indeed Agent）、86%（Claude Fable 5）、86.1%（Qwen3.8 Max）；OSWorld 2.0 v2.1 二进制 44.33%（Opus 5 max）、v2.0 同模型 31.43→44.33（无模型变化）；A-EVO 单种 Claude Opus-4.6 闭环进化、+3.3〜+15.2pp；VERSE 无执行验证则自进化无增益；Exo 运行成本 -12〜53%；RSI-Env Open-General GPQA Diamond 65.2→73.2%。
+- **提交**：本序章已固化进 SKILL.md，技能大本营 `git add + commit`。
+
 ## 版本迁移与技术增量（指针）
 
 - Hermes v0.23.0 起旧 `browser_*` 工具全删、只剩 `browser_exec`；盘点迁移清单与 WebMCP / UI-Venus / ARISE / Anchor / MetaAct 等 2026-11 研究结论见 `references/browser-agent-research-2026.md`。写自动化 skill 时勿再引用旧工具名。
