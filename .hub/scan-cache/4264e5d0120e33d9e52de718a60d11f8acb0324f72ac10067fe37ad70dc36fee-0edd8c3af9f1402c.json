@@ -1,0 +1,13 @@
+{
+  "bundle_hash": "sha256:4264e5d0120e33d9e52de718a60d11f8acb0324f72ac10067fe37ad70dc36fee",
+  "scanner_version": "skills-guard-v16",
+  "source": "official",
+  "source_url": "official/security/1password",
+  "trust_level": "builtin",
+  "verdict": "safe",
+  "findings": [],
+  "rules": [],
+  "scanned_at": "2026-12-01T14:10:23.012321+00:00",
+  "summary": "1password: clean scan, no threats detected",
+  "fresh": true
+}

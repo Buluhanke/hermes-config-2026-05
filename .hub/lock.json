@@ -289,7 +289,7 @@
       "identifier": "official/security/1password",
       "trust_level": "builtin",
       "scan_verdict": "safe",
-      "content_hash": "sha256:16595bd1ad757e24",
+      "content_hash": "sha256:4264e5d0120e33d9",
       "install_path": "security/1password",
       "files": [
         "SKILL.md",
@@ -298,20 +298,20 @@
       ],
       "metadata": {},
       "scan_provenance": {
-        "bundle_hash": "sha256:16595bd1ad757e24ddf54ba05448f6bf1a2dac3b8c32faa3fc28dfce25f2f9f6",
-        "scanner_version": "skills-guard-v10",
+        "bundle_hash": "sha256:4264e5d0120e33d9e52de718a60d11f8acb0324f72ac10067fe37ad70dc36fee",
+        "scanner_version": "skills-guard-v16",
         "source": "official",
         "source_url": "official/security/1password",
-        "verdict": "safe",
         "trust_level": "builtin",
+        "verdict": "safe",
         "findings": [],
         "rules": [],
-        "scanned_at": "2026-10-23T07:59:43.747174+00:00",
+        "scanned_at": "2026-12-01T14:10:23.012321+00:00",
         "summary": "1password: clean scan, no threats detected",
         "fresh": true
       },
-      "installed_at": "2026-10-23T07:59:43.753904+00:00",
-      "updated_at": "2026-10-23T07:59:43.753904+00:00"
+      "installed_at": "2026-12-01T14:10:23.020178+00:00",
+      "updated_at": "2026-12-01T14:10:23.020178+00:00"
     },
     "memento-flashcards": {
       "source": "official",

@@ -40,3 +40,4 @@
 2026-11-03T14:01:19Z INSTALL reddit-reading official:builtin dangerous sha256:ecc5e498c048e700
 2026-11-05T14:04:09Z INSTALL decision-questionnaire official:builtin safe sha256:770f9c92617965f6
 2026-11-05T14:04:10Z INSTALL setup-wizard-generator official:builtin safe sha256:1f057be30bb5b07f
+2026-12-01T14:10:23Z INSTALL 1password official:builtin safe sha256:4264e5d0120e33d9
