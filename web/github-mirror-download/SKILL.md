@@ -68,6 +68,13 @@ python3 ~/.hermes/scripts/gh_download.py --list
 - **注意**：找仓库/读文件仍用 `gh` CLI / `gh api`（api.github.com 稳定）；本工具只管**下载大文件**。
 - GitHub API/搜索不需要镜像（gh api 走 api.github.com 一直稳定）。
 
+## 大仓库源码包：完整性校验（必做）
+
+- `curl --max-time N` 到点会**正常退出并留下半截文件**：`ls -lh` 看着有几十 MB，解压却报 `End-of-central-directory signature not found` / `unexpected end of file`。这是下载被截断，不是镜像返回坏包 —— 不要换镜像重试，改成长超时 + 后台跑，或直接 `git clone --depth 1`。
+- 落盘后先验再解压：`unzip -tq x.zip` / `tar tzf x.tar.gz`，通过才继续。
+- 仓库源码优先 `git clone --depth 1`（走 git 协议，不受 release CDN 0 字节限速影响）；只有 git 不可用或太慢才走归档 zip。
+- 先调 `scripts/gh_download.py`，不要手搓 `for m in 镜像...; do curl ...` 循环：手搓版没有断点续传和目录测速，最容易下出半截包还误判成镜像坏。
+
 ## 边界
 
 - Komi Store 本身是纯 GUI，无 CLI/API/MCP（本地 47632 端口拒所有外部请求），**无法被 agent 直接驱动**。本脚本是把它的加速逻辑抽出来复用，不依赖 Komi 运行。
