@@ -23,6 +23,52 @@ debugfs -w system_a_patched.bin                     # 写入模式（rm / write 
 - sudo 备份出来的 `.bin` 属 root，普通用户可读——够读够写副本，但用 `cp` 出来的副本要先 `chown` 到自己再改。
 - **永远在副本上改**：`cp system_a.bin system_a_patched.bin`，dump 原件留档。改动可逆的前提就是原件没动过。
 
+### debugfs 写回的三件事（不写就会踩）
+
+1. **改现有文件 = 先 dump 出来、改本地副本、`rm` 掉原文件、再 `write` 回去**——debugfs 没有直接编辑文件内容的命令：
+
+```bash
+debugfs -R "dump /system/etc/prop.default /tmp/prop.orig" img
+debugfs -w -R "rm /system/etc/prop.default" img
+debugfs -w -R "write /tmp/prop.fixed /system/etc/prop.default" img
+```
+
+2. **`write` 之后一定要用 `sif` 修回属主与权限**，否则文件落到镜像里是当前用户的 uid/gid，init 可能拒绝加载：
+
+```bash
+debugfs -w -R "sif /system/etc/init/adbd.rc mode 0100644" img
+debugfs -w -R "sif /system/etc/init/adbd.rc uid 0" img
+debugfs -w -R "sif /system/etc/init/adbd.rc gid 0" img
+debugfs -R "stat /system/etc/init/adbd.rc" img     # 复核 Inode 与 Mode
+```
+
+3. **debugfs 没有 `rm -r`**，删目录要自己递归：`ls -p <dir>` 输出形如 `/inode/mode/uid/gid/name/size/`，按 `/` 切开取 `parts[1]=inode, parts[2]=mode, parts[5]=name`，`mode` 转八进制后 `& 0o170000 == 0o40000` 判目录，先递归清子项再 `rmdir`。现成实现：`scripts/debugfs_rmrf.py`。
+4. **改完必须 `e2fsck -fy <img>` 收尾**（sudo 目录里直接写会留下不一致），跑两遍都不报错才算干净：第二遍输出应该没有“文件系统已被修改”以外的修整动作。
+
+### 读 boot 分区 cmdline（verity / androidboot 参数）
+
+boot image 头是 `ANDROID!`，cmdline 在 **0x40**（512 字节），`extra_cmdline` 在 **0x260**（1024 字节）；网上常见的 0x250 是错的偏移，会读出乱码。
+
+```python
+d = open('boot_a.bin','rb').read(8192)
+print(d[0:8])                                            # b'ANDROID!'
+print(d[0x40:0x40+512].split(b'\x00')[0].decode())       # cmdline
+print(d[0x260:0x260+1024].split(b'\x00')[0].decode())    # extra_cmdline
+```
+
+看到 `veritykeyid=id:...` 只说明预留了 verity key，不代表启用；配合下面这条判。
+
+### verity 到底开没开：看 metadata 分区
+
+fstab 里 `verify=/dev/block/platform/.../by-name/metadata` 写成什么样都不能单独下结论（厂商常挂个 `recoveryonly` 标记）。决定性判据：
+
+```bash
+file metadata.bin                       # “data” 而非 ext4 → 不是文件系统
+xxd metadata.bin | head                 # 全 0x00 = hashtree 没生成 = 启动不校验
+```
+
+**metadata 全零 ⇒ dm-verity 未启用，改 system 不会触发校验失败。** 有大量非零数据才需要连同 vendor 的 fstab/boot cmdline 一起处理。
+
 ## 动手前必查的 5 项事实
 
 每台设备结构都可能不同，这 5 项决定「能不能改、怎么改」，一次 `debugfs -R cat` 就够，别猜：
