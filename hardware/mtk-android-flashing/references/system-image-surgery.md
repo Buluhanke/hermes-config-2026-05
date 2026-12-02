@@ -83,7 +83,11 @@ xxd metadata.bin | head                 # 全 0x00 = hashtree 没生成 = 启动
 
 另看一眼 `init.usb.configfs.rc`：里面若还有 `on property:sys.usb.config=adb … start adbd`，说明触发链路是好的，缺的只是服务定义。
 
-## 恢复 ADB（三件套，缺一不可）
+## 恢复 ADB
+
+> ⚠️ **先确认层级，否则后面全白做**：`ro.secure` / `ro.adb.secure` / `ro.debuggable` / `persist.sys.usb.config` 的权威值在 **`boot.img` 的 ramdisk 里**（first-stage init 读取），而 `ro.*` 属性只允许设置一次。改 `/system/etc/prop.default` 属于 second-stage，**写了也不生效**。症状极有迷惑性：精确回读能证明 system 分区里内容真的变成了 `1`，ADB 却连不上。先解包 boot 分区看 ramdisk 里的 `prop.default`（见 `boot-image-ramdisk.md`）；boot 那份写着 `ro.debuggable=0` 时，下面这套改 system 的做法不会生效。同理 `service adbd` 可能指向 ramdisk 里的 `/sbin/adbd`，补 `/system/bin/adbd` 没意义。
+
+在 boot 那份已经放开、或你确认本机型确实由 system 层补位之后，再看下面三件套：
 
 1. **改开关** —— `/system/etc/prop.default`：`ro.secure=0`、`ro.adb.secure=0`、`ro.debuggable=1`，并追加 `persist.service.adb.enable=1`、`persist.sys.usb.config=mtp,adb`。
 2. **补服务定义** —— 新建 `/system/etc/init/adbd.rc`：

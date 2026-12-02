@@ -30,7 +30,10 @@
 - 存储：eMMC `8GTF4R`，用户区约 8 GB（`0x1d200000`）。
 - GPT：`proinfo / nvram / persist / seccfg / lk_a,b / boot_a,b(16MB) / para / logo / dtbo_a,b / expdb / frp / tee_a,b / kb / dkb / metadata / system_a,b(各2GB) / vendor_a,b(各512MB) / userdata(约2.1GB) / flashinfo`。**没有独立 vbmeta 分区**。
 - `/system` 是 ext4，标准 AOSP 布局（`/system /vendor /product /odm /init /init.rc`），`/system` 根上有 `verity_key`。
-- ADB 现状：`/system/bin/adbd` 在（1.2MB）、`init.usb.configfs.rc` 保留了 `start adbd` 规则，但 `/system/etc/init/` 里**没有 `adbd.rc`**、`init.rc` 里只有 ueventd/console/flash_recovery 三个 service，`prop.default` 是 `ro.secure=1 / ro.adb.secure=1 / ro.debuggable=0`。
+- ADB 现状（system 层，**不是生效层**）：`/system/bin/adbd` 在（1.2MB）、`init.usb.configfs.rc` 保留了 `start adbd` 规则，但 `/system/etc/init/` 里**没有 `adbd.rc`**、`init.rc` 里只有 ueventd/console/flash_recovery 三个 service，`/system/etc/prop.default` 是 `ro.secure=1 / ro.adb.secure=1 / ro.debuggable=0`。
+- **ADB 真开关在 `boot_a/b` 的 ramdisk 里**（各 16MB，gzip+cpio newc）：ramdisk 内自带一份 9.7KB 的 `prop.default`（`ro.secure=1 / ro.adb.secure=1 / ro.debuggable=0`，且 `persist.sys.usb.config` 同时有 `none` 和 `mtp` 两行）与 `init.rc`，后者已有 `service adbd /sbin/adbd`（不是 `/system/bin/adbd`）和 `on property:ro.debuggable=1 → start adbd`。**改 system 那份 prop 无效**，解包方法见 `boot-image-ramdisk.md`。
+- boot ramdisk 兼带 recovery 角色（`--device_banner=recovery`、`service recovery`、只有带 `recoveryonly` 的 `recovery.fstab`）属正常，不是刷错镜像。
+- boot_a 与 boot_b 的 cmdline 完全相同、都不含 `slot_suffix`；`para`(512KB) 与 `metadata`(35MB) 实测全零，`lk_a/b` 里有 `current-slot` / `slot-successful:_a/_b` 字符串。**槽位状态至今未证实**：只刷 `system_a` 时开机毫无变化（当时推断跑的是 `system_b`），但把 `system_b` 也刷成同一改造版后，开机依旧原厂、预装全部可用且能正常打开——所以"跑的是另一个槽"这个推断不成立，运行中的系统不在 GPT 的 `system_a/b` 上（或被某种机制还原）。**这台设备上"改 system 分区"这条路未经证实可行**，不要按已验证流程对待，更不要再去写第三轮 2 GB 赌一次。
 - `ro.boot.selinux=disable` —— SELinux 没开，改 system 不用处理策略。
 - 预装规模：`/system/app` 约 30 个、`/system/priv-app` 约 30 个。可删的代表：优酷/腾讯视频/爱奇艺 SDK/快应用/小爱商店/语音助手/语音唤醒/视频通话/儿童生态/反馈/屏保/OTA 客户端/百度定位。必留的代表：`MiSystemUI`、`PackageInstaller`、`MicoSettings`、`MtkDocumentsUI`、`MtkMediaProvider`、`MtkBluetooth`、`MiSmartHome`、`MeshGateway`、`MicoAccount`、`MicoLauncher`、`MicoFallbackHome`、`EngineerMode`、`webview`。
 - OTA 脚本不在 system 分区，在 vendor。
