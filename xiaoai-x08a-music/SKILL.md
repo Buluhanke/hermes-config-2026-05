@@ -320,29 +320,24 @@ adb shell "echo '0.0.0.0 xxx.com' >> /etc/hosts"   # 之后才写得进去
 ```
 
 `/system` 不在 `/proc/mounts` 里，别去找；`mount -o rw,remount /system` 会报 `'/system' not in /proc/mounts`。直接 `adb remount`。
-现有 hosts 已屏蔽影视域名：`display-aibox.v.mitvos.com`、`v.mitvos.com`、`ottimg.cdn.pandora.xiaomi.com`、`bss.tv.xiaomi.srv`、`pre.bss.tv.xiaomi.srv`、`sys.tv.mi.com`。
 
-### 存储清理（实测 961MB → 500MB，省 461MB / 48%）
+**⚠️ 只在确认可写后再覆盖系统文件。** 重定向写（heredoc 或 `>`）会**先截断目标文件再报错**：设备重启后 remount 失效，一次重定向写入报 `Read-only file system` 失败，但 hosts 已被截成 2 行（只有 localhost 与 ::1），先前所有屏蔽域名全丢。强制顺序：
 
-| 项目 | 路径 | 大小 |
-|---|---|---|
-| **被禁 app 的备份（回头看纯浪费）** | `/data/local/tmp/app_backup` | **214 MB** |
-| MusicFree 音/图缓存 | `/data/data/fun.upup.musicfree/cache/*` | 75 MB（audio-v2 41MB + image_manager 29MB）|
-| 影视 app 备份 | `/data/local/tmp/tv_backup` | 73 MB |
-| 小爱桌面推荐缓存 | `/sdcard/Android/data/com.xiaomi.micolauncher/cache/*` | 47 MB |
-| 下载的 APK | `/sdcard/Download/*.apk` | 30 MB |
-| 临时 DEX | `/data/local/tmp/dalvik-cache` + `/oat` | 16 MB |
-| 崩溃日志 | `/data/anr/dumptrace_*`、`/data/tombstones/*` | 8 MB |
-| bugreports | `/sdcard/bugreports/*` | 6 MB |
+1. **先探测可写性**：向目标文件追加一条无害注释看是否报 `Read-only file system`；失败则先 `adb remount` 重试。
+2. **重启后 remount 必然失效**：每次改 hosts 前都要重新 remount，不要假定上次的可写还延续。
+3. **写完必须回读**：`wc -l` 查行数 + 打印内容，不能只看命令退出码。行数不对立即重建完整内容。
+4. **先备份再写**（备份写 /data 或 /sdcard，不写同一个只读分区）。
 
-**关键判断：`pm disable-user` 只禁用不卸载，APK 仍在原位置。** 验证方法：
+现有 hosts 已屏蔽影视 + OTA 域名（共 10 行）：`display-aibox.v.mitvos.com`、`v.mitvos.com`、`ottimg.cdn.pandora.xiaomi.com`、`bss.tv.xiaomi.srv`、`pre.bss.tv.xiaomi.srv`、`sys.tv.mi.com`、`api.miui.com`、`update.miui.com`。
+
+### 存储清理铁律：`pm disable-user` 只禁用不卸载
+
+**为禁用操作备份 APK 是多余的。** 验证：
 ```bash
 adb shell pm path com.xiaomi.mico.appstore
-# → package:/system/app/MicoAppStore/MicoAppStore.apk     ← 还在，`pm enable` 一条命令就回来
+# → package:/system/app/MicoAppStore/MicoAppStore.apk   ← 还在，pm enable 一条命令就回来
 ```
-所以为禁用操作备份 APK 是多余的，直接删。
-
-**不要删** `/data/dalvik-cache`（203MB）—— 删了下次启动自动重建，不省最终空间；但如果急需要空间做临时操作，它是最快的大块空间。
+（完整清理清单见下方「存储清理实测」表，那里是唯一权威版本。）
 
 ### 内存实测（963MB RAM 硬上限）
 
@@ -392,9 +387,17 @@ I/MICO.video: created video processor ...QiyiAppCommandProcessor for package com
 
 **解决：守护脚本 + launchd（保留语音，不禁 micolauncher）**
 
-- 脚本：`~/.hermes/scripts/qiyi_guard.sh`（同时监控 `com.qiyi.video.speaker` 和 `com.iqiyi.video`）
-- plist：`~/Library/LaunchAgents/com.hermes.qiyi-guard.plist`，`StartInterval=30`，`RunAtLoad=true`
-- 日志超 200 行截断，设备离线时静默退出
+**守护脚本（监控多个包，不只爱奇艺）**
+
+真正干这事的是 micolauncher 的 `ThirdPartyAppsSetup`（日志 `I/MICO.video: ThirdPartyAppsSetup bind result true`），`IqiyiModelSetup` 只是它的一个模块。它会批量重装：爱奇艺、**宝宝巴士（`com.sinyee.babybus.recommendapp`，儿童）**、**当贝桌面（`com.dangbei.tvlauncher`）**，还会顺带把安装包下到 `/sdcard/Download/`。它装的东西 owner 是 `system`，与手动安装区分得开。
+
+- 脚本：`~/.hermes/scripts/app_guard.sh`，`BLOCKED` 数组同时含 `com.qiyi.video.speaker` / `com.iqiyi.video` / `com.sinyee.babybus.recommendapp` / `com.dangbei.tvlauncher`
+- plist：`~/Library/LaunchAgents/com.hermes.qiyi-guard.plist`（Label 沿用旧名即可），`StartInterval=30`，`RunAtLoad=true`
+- 每轮只调一次 `pm list packages` 拿全量包名再逐个比对，减少 adb 往返
+- 日志超 300 行截断，设备离线时静默退出（否则日志被刷满）
+- 扩展新黑名单时直接改 `BLOCKED` 数组并 `launchctl unload/load`，不要新建第二个 plist
+
+再加一道：`pm disable-user --user 0 com.xiaomi.mico.appstore` 关掉应用商店这个下载渠道。
 
 ```bash
 launchctl list | grep qiyi                                      # → - 0 com.hermes.qiyi-guard
@@ -460,6 +463,8 @@ adb shell cmd package set-home-activity com.leanbitlab.ltvL/com.leanbitlab.ltvL.
 | 项目 | 大小 | 命令 |
 |---|---|---|
 | **dalvik-cache（最大单项）** | 236 MB | `rm -rf /data/dalvik-cache/*`（重启自动重建，会回升到 ~400MB，属正常）|
+| **被禁 app 的备份（纯浪费，直接删）** | 214 MB | 路径 `/data/local/tmp/app_backup` |
+| 影视 app 备份 | 73 MB | 路径 `/data/local/tmp/tv_backup` |
 | 当贝市场 | 23 MB | `pm uninstall com.dangbeimarket` |
 | 已禁用 app 的数据 | 29 MB | `rm -rf /data/data/<pkg>`（soundbox 14 + smarthome 13 + romupdate 1 + provision 1）|
 | 小爱桌面缓存 | 22 MB | `rm -rf /sdcard/Android/data/com.xiaomi.micolauncher/{cache,files}/*` |
@@ -500,6 +505,80 @@ for i in $(seq 1 8); do ping -c1 -W1 192.168.8.113 >/dev/null 2>&1 && { adb conn
 
 **对比其他设备**：华为平板 MRX-W29（无 root）做不到——`adb tcpip` 只是运行时属性，重启即丢，原生无线调试被华为砍掉。X08A 有 root 才能用 persist 方案。
 
+### 桌面壁纸设置（LtvLauncher 内置，唯一可行路径）
+
+**入口**：左上角齿轮 → **界面** → **壁纸** → **图片** → 文件选择器选图
+
+Flutter 界面导航铁律：
+- 齿轮 `tap(40,57)` 有效，但**子菜单里 tap 不生效**，必须 `input keyevent 20`(DPAD_DOWN) + `input keyevent 66`(ENTER)
+- 「界面」子菜单 7 项：分区 / 继续观看 / 主题 / 强调色 / **壁纸** / 状态栏 / 其他（壁纸是第 5 项，从「分区」算 DOWN×4）
+- 壁纸页：按时间切换（开关）/ 渐变 / **图片**（第 3 项，DOWN×2）
+
+**MIUI 官方壁纸源**：`kelecn/Built-in-wallpaper` 仓库，415 张小米壁纸
+```bash
+curl -sL -o x1.png "https://raw.githubusercontent.com/kelecn/Built-in-wallpaper/master/Xiaomi/Xiaomi1.png"
+# Xiaomi1.png = 2160x1920 MIUI 经典几何蓝，裁成 1280x800 正好
+sips -c 800 1280 x1.png --out miui_wp.png   # sips -c 是 高 宽
+adb push miui_wp.png /sdcard/
+```
+
+### ⚠️ 致命坑：绝对不要直接改系统壁纸文件
+
+| 尝试 | 结果 |
+|---|---|
+| `cmd wallpaper set /sdcard/x.png` | ❌ Android 9 无此命令（`No shell command implementation`）|
+| `am start -a ATTACH_DATA -d file://...` | ❌ 无 activity 解析（相册禁用后）|
+| `am start -n com.android.wallpapercropper/.WallpaperCropActivity -a ATTACH_DATA ...` | ❌ intent 发出但界面不弹 |
+| `cp 图 -> /data/system/users/0/wallpaper` + 改 `wallpaper_info.xml` | ❌ **SystemUI 崩溃循环**（`Application Error: com.android.systemui`）|
+
+**崩溃后的救援**（实测有效）：
+```bash
+adb shell "rm -f /data/system/users/0/wallpaper /data/system/users/0/wallpaper_info.xml /data/system/users/0/wallpaper_orig"
+adb reboot    # 系统自动重建默认壁纸，SystemUI 恢复
+```
+
+**壁纸 XML 原始格式供参考**（要改也得保持同样字段）：
+```xml
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<wp id="1" width="1280" height="1280" cropLeft="0" cropTop="0" cropRight="1280" cropBottom="1280" name="" backup="true" />
+```
+但**即使字段齐全也建议不要手动写**，走 LtvLauncher 设置最安全。
+
+### 屏保（Dream）设置：先修指向不存在的组件
+
+**症状**：用户说「锁屏屏保什么画面都没有」。先查配置，别急着装东西——本机 `screensaver_components` 原本指向 **`com.google.android.deskclock/com.android.deskclock.Screensaver`，而这个 app 设备上根本没装**（`pm list packages | grep -iE 'deskclock|clock|calendar'` 无输出），所以屏保永远不起。
+
+```bash
+adb shell "settings get secure screensaver_components"   # 指向不存在的包 = 屏保死因
+adb shell "settings get secure screensaver_enabled"
+adb shell "settings get secure screensaver_activate_on_sleep"   # 0 = 休眠不激活
+```
+
+**本机可用的 Dream 服务只有两个**（`cmd package query-activities -a android.service.dreams.DreamService`）：
+
+| 组件 | 说明 |
+|---|---|
+| `com.leanbitlab.ltvL/.ClockScreensaverService` | LtvLauncher 时钟屏保：纯黑 + 右下角大时钟，就是 MIUI 熄屏时钟的样子 → **推荐** |
+| `com.android.systemui/.DessertCaseDream` | Android 彩蛋（糖果飞舞），不是 MIUI 风格 |
+
+```bash
+adb shell "settings put secure screensaver_components com.leanbitlab.ltvL/.ClockScreensaverService"
+adb shell "settings put secure screensaver_enabled 1"
+adb shell "settings put secure screensaver_activate_on_sleep 1"
+adb shell "settings put secure screensaver_activate_on_dock 1"
+# 立即触发验证（不必等闲置）
+adb shell "am start -n com.android.systemui/.Somnambulator"
+adb shell "dumpsys window | grep -m1 mCurrentFocus"   # → Sys2023:dream 即成功
+```
+
+**关键事实：这台设备没有 MIUI 屏保。** 小爱桌面 APK 里 dream/screensaver 类 **0 个**（只有 `SimpleWebActivity`），全系统也没有 deskclock。小爱音箱的“待机画面”不是标准 Android 屏保，而是 micolauncher 内部逻辑——**禁用小米桌面入口后它必然一并消失**。
+
+所以用户提「不要小米桌面 + 要 MIUI 屏保」时，直接说明这是二选一：留小米桌面才有原生待机，否则只能用 LtvLauncher 时钟（效果已经很接近）。不要在这上面反复找 APK。
+
+### 文件选择器选图（DocumentsUI）
+
+LtvLauncher 壁纸选图会拉起 `com.android.documentsui.picker.PickActivity`。文件名是文本节点，`uiautomator dump` 后按 `text="<文件名>"` 取 bounds 中点 tap 即可选中，无需键盘导航。
+
 ## 坑点
 
 ### 1. 弹窗/工具栏的小按钮 `input tap` 点不动（本机最大坑）
@@ -512,7 +591,7 @@ for i in $(seq 1 8); do ping -c1 -W1 192.168.8.113 >/dev/null 2>&1 && { adb conn
 不是老版本流传的 `com.nameislag.musicfree`。`am start -n fun.upup.musicfree/.MainActivity` 是快捷拉起方式。
 
 ### 4. HOME 键曾弹「选择主屏幕应用」
-设备同时有 `com.xiaomi.micolauncher`（MicoLauncher）和 `com.dangbei.tvlauncher`（当贝桌面）。**已固定设 ATV Launcher 为默认桌面**（见「系统精简」章节），HOME 键不再弹选择框。测 App 仍优先用 `am start` 拉起，别按 HOME 打断播放。
+设备有多套 launcher（`com.xiaomi.micolauncher` / `com.dangbei.tvlauncher` / `ca.dstudio.atvlauncher.pro` / `com.leanbitlab.ltvL`）。**当前默认桌面是 LtvLauncher**（见「纯净桌面」章节），且已 `pm disable-user` 掉 `com.xiaomi.mico.fallbackhome`，HOME 键不再弹选择框。测 App 仍优先用 `am start` 拉起，别按 HOME 打断播放。
 
 ### 5. 部分 VIP 歌会跳过
 QQ音乐源热点榜里个别曲目（如林俊杰《愿与愁》）点了不播，队列自动切下一首（实测切到《慌啥子嘛》并正常播放）。属版权限制，不是安装失败。
