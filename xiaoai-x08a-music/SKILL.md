@@ -359,6 +359,51 @@ adb shell pm path com.xiaomi.mico.appstore
 
 **最大发现：三个 launcher 同时驻留 ≈ 398MB（全机 41%）**：micolauncher 165 + atvlauncher 120 + dangbei 113。禁用不用的当贝后立即省 138MB（RAM 54 + Swap 84）。`free -m` 里 `used` 含缓存，**真实可用看 `/proc/meminfo` 的 MemAvailable**（实测 409MB/963MB）。
 
+### 按 HOME 回不到 ATV Launcher（fallbackhome 抢夺，必修）
+
+现象：`cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME` 返回 atvlauncher，但真按 HOME / 屏幕底部上滑却进 `com.xiaomi.micolauncher`。
+
+根因：`com.xiaomi.mico.fallbackhome`（备用桌面，`versionName=0.0.1`）在回桌面时介入。它**不在** `query-activities ... HOME` 返回的三个候选里（那三个是 micolauncher.Launcher / atvlauncher.LauncherActivity / com.android.provision.DefaultActivity），所以容易漏查。
+
+```bash
+adb shell pm disable-user --user 0 com.xiaomi.mico.fallbackhome
+adb shell am force-stop com.xiaomi.micolauncher
+adb shell input keyevent 3        # 验证
+adb shell input swipe 640 790 640 400 200   # 底部上滑验证（1280x800）
+```
+
+实测 3 轮（上滑 + HOME）全部稳定落在 atvlauncher。
+
+**X08A 进桌面的操作**：1280x800 触摸屏无导航栏（`navigation_mode` 与 `system_navigation_keys_enabled` 均 null），**回桌面 = 从屏幕底部向上滑**（坐标 `input swipe 640 790 640 400 200`）。
+`com.xiaomi.micolauncher` 仍是 HOME 候选之一，**不能禁**（语音服务同包），fallbackhome 禁掉后它就不再自动抢。
+
+### 爱奇艺自动重装：micolauncher 内置 IqiyiModelSetup（必修）
+
+**现象**：`pm uninstall com.qiyi.video.speaker` 返回 Success，无残留，过一阵又出现。
+
+**根因（logcat 实证）**：
+```
+I/MICO.init:  set up com.xiaomi.micolauncher.application.setup.IqiyiModelSetup
+I/MICO.video: created video processor ...QiyiAppCommandProcessor for package com.qiyi.video.speaker
+```
+小爱桌面内置爱奇艺集成模块，**桌面启动时主动下载安装**爱奇艺音箱版。所以卸载会被反复装回。
+
+**包名坑**：爱奇艺音箱版是 **`com.qiyi.video.speaker`**（不是 `com.iqiyi.video`）。用 `pm list packages | grep -iE 'iqiyi|qiyi'` 能查到，只搜 `com.iqiyi` 会漏。安装后 owner 是 `system`（不是 shell），目录 `/data/app/com.qiyi.video.speaker-XXX/`。
+
+**解决：守护脚本 + launchd（保留语音，不禁 micolauncher）**
+
+- 脚本：`~/.hermes/scripts/qiyi_guard.sh`（同时监控 `com.qiyi.video.speaker` 和 `com.iqiyi.video`）
+- plist：`~/Library/LaunchAgents/com.hermes.qiyi-guard.plist`，`StartInterval=30`，`RunAtLoad=true`
+- 日志超 200 行截断，设备离线时静默退出
+
+```bash
+launchctl list | grep qiyi                                      # → - 0 com.hermes.qiyi-guard
+launchctl print gui/$(id -u)/com.hermes.qiyi-guard | grep runs   # 随 30 秒递增 = 在跑
+cat ~/.hermes/logs/qiyi_guard.log                                # 只有真卸载时才有记录
+```
+
+**为何不直接禁 micolauncher**：它的 `:miot`/`:pushservice` 承载语音，禁了整个音箱变哑。守护脚本是唯一兼顾两者的做法。
+
 ## 坑点
 
 ### 1. 弹窗/工具栏的小按钮 `input tap` 点不动（本机最大坑）
