@@ -111,10 +111,12 @@ $ADB shell dumpsys audio | grep "state:started" | tail -2            # USAGE_MED
 ```bash
 python3 -m venv ~/.xiaomusic-venv
 ~/.xiaomusic-venv/bin/pip install -U xiaomusic -i https://pypi.tuna.tsinghua.edu.cn/simple
-mkdir -p ~/xiaomusic/music ~/xiaomusic/conf
-# 首次必须让 --enable_config_example 在 cwd 生成 config-example.json，再据此写 conf/setting.json
-cd ~/xiaomusic && ~/.xiaomusic-venv/bin/xiaomusic --port 8090 --hardware X08A --enable_config_example
+mkdir -p ~/xiaomusic/{music,conf}
 ```
+
+**配置直接用模板写，不要用 `--enable_config_example` 绕**：`--config` 指向不存在的文件会 `FileNotFoundError` 直接退出；`--enable_config_example` 又要求文件先存在，两条都别扭。直接写 `conf/setting.json`（模板见 `templates/xiaomusic-setting.json`，已含全部修正项），xiaomusic 只覆盖文件里出现的键，其余走默认值，最小配置就够跑。
+
+重装/换机时**一次性把所有修正项写进配置**，别重走一遍踩坑流程：`use_music_api: true`、`public_port` = 实际端口、`mi_did` 预填、`enable_analytics: false`，外加 sentry 补丁（见坑点 2）。
 
 ### 启动命令（三个环境变量缺一不可）
 
@@ -153,6 +155,78 @@ curl -s "http://127.0.0.1:8090/getplayerstatus?did=<did>"          # status=1 �
 ```
 
 设置页直链 `http://<ip>:8090/static/default/setting.html`（首页 `/` 只是主题选择页，没有设置入口）。
+
+### ⚠️ 别开着 web 页面测播放 —— 它每秒发一次「刷新列表」会把音箱刷爆成忙音
+
+页面在前台时会以 `did:web_device` 每秒发一轮 `POST /cmd {cmd:刷新列表}` + `/cmdstatus` + `/musiclist`。日志长这样：
+
+```
+docmd. did:web_device cmd:刷新列表      ← 每秒一条，连发
+```
+
+持续刷 Ubus 命令会让音箱进入忙状态、发出连续忙音（`dumpsys audio` 里 `piid:15` 的 `USAGE_ASSISTANCE_SONIFICATION` 反复 `state:started`），而且挤占本就紧张的云端控制通道。**验证播放一律走 API（`/cmd` + `/getplayerstatus`），用完就把页面标签关掉**；用户开着页面久坐后反馈「一直忙音」，先让他关页面 + 停服务，再判设备故障。
+
+### 停服务与卸载（用户说「恢复回去」时）
+
+1. 停服务：Hermes 里用 `process_manage` kill 对应 session；或按端口确认释放 —— `lsof -nP -iTCP:8090 -sTCP:LISTEN`（无输出 = 已释放）
+2. 删安装：删除 `~/.xiaomusic-venv`（约 170MB）与 `~/xiaomusic` 两个目录
+3. 设备侧不用回滚：登录态在 `conf/auth.json`（随目录一起没了），设备只是被推过指令
+
+删完先 `cd ~` 再验证——shell 的 cwd 若还停在 `~/xiaomusic/music` 会报 `getcwd: cannot access parent directories`，那是 cwd 失效，不是删除失败。
+
+### 最终能跑的配置组合（实测出声，照抄）
+
+`~/xiaomusic/conf/setting.json` 关键项：
+
+```json
+{
+  "music_path": "/Users/aimac/xiaomusic/music",
+  "hostname": "http://<本机局域网IP>",
+  "port": 8090,
+  "public_port": 8090,
+  "use_music_api": true,
+  "continue_play": false,
+  "get_duration_type": "ffprobe",
+  "ffmpeg_location": "/opt/homebrew/bin",
+  "enable_analytics": false,
+  "disable_httpauth": true
+}
+```
+
+四个缺一不可的点：`use_music_api=true`（X08A 接口）、`continue_play=false`（否则一首放完自动接设备自己的队列→串台）、**必装 ffmpeg/ffprobe**（无 ffprobe 时读不到时长→判定“资源无效”→自动跳过→串台，日志特征：`资源无效(获取时长为 0.0)，触发自动跳过`）、`public_port` 等于实际端口。
+
+**开机自启（launchd）**：`~/Library/LaunchAgents/com.xiaomusic.server.plist`，`RunAtLoad` + `KeepAlive`，`EnvironmentVariables` 里必须带 `SSL_CERT_FILE` / `REQUESTS_CA_BUNDLE`（指向 venv 里 certifi 的 cacert.pem）和 `PATH` 含 `/opt/homebrew/bin`（否则找不到 ffprobe）。加载后日志会出现 `device_id_did={...}` 和 `.mi.token 文件加载成功`，说明登录态与设备自动就绪。
+
+**下载歌到音乐库**（内置在线搜索需插件，直接用 yt-dlp 更省事）：
+
+```bash
+cd ~/xiaomusic/music
+~/.xiaomusic-venv/bin/yt-dlp -f bestaudio --no-playlist -o "%(title).80s.%(ext)s" "bilisearch:纯音乐 钢琴"
+# 下载后改成短中文名（语音点歌好识别），再 POST /api/music/refreshlist
+```
+
+B站下到的 m4a 常带 `unplayableCode`/`vip` 标记但实测仍可播，不必慌。
+
+### 在线音源插件（配得通，但 Node runner 不加载——待解）
+
+xiaomusic **不是流媒体聚合器**：`search_prefix: bilisearch:` 的“搜索歌曲”走 yt-dlp，本质是**先下到 `music/tmp/*.mp3` 再推给音箱**。要真正在线拉流必须靠 JS 插件（`plugins-config.json` 里 `music_free_info` 支持 MusicFree 插件 / LXServer）。
+
+配插件源（参数名是 `source_url`，不是 `url`，写错报 `Missing 'search_url'`）：
+
+```bash
+curl -X POST http://127.0.0.1:8090/api/plugin-source/updateUrl -H 'Content-Type: application/json' \
+  -d '{"source_url":"https://raw.githubusercontent.com/qwerwhr/musicfree-plugins/main/plugins.json"}'
+curl -X POST http://127.0.0.1:8090/api/plugin-source/refresh    # 下到 conf/js_plugins/*.js
+# 启用：改 plugins-config.json 的 music_free_info.enabled_plugins（写插件 name），然后重启
+```
+
+**实测卡点**：23 个 .js 都下载到位、`enabled_plugins` 写对了 21 个、Node v22 在跑 `js_plugin_runner.js`，但搜索时全部报 `Plugin <name> not found or not loaded`，`/api/js-plugins` 返回 `enabled: 0`。判断是 runner 的插件注册与 `enabled_plugins` 字段没搭上，不要再在这上面反复重启（**每次 kickstart 都会触发小米风控 `code 87001 验证码输入错误`，等 90 秒自动恢复**）。
+
+要“免费在线随便听”就用设备本地的 MusicFree（方案 A，插件源已配好）；xiaomusic 的定位就定在**本地库 + 语音点歌**。
+
+### 铁律：别频繁重启 xiaomusic 服务
+
+连续 `launchctl kickstart -k` 会触发小米登录风控：日志出现 `code 87001 验证码输入错误` / `mi_account.login('micoapi') 返回: False`，此时设备列表为空、所有指令 `Did not exist`。**不要立刻重新扫码**，静置 90 秒后触发一次 `/getsetting?need_device_list=true`，日志会自己出现 `[AUTH-FRESH] 新 session login 结果: True` 并恢复两台设备。改配置尽量合并成一次重启。
 
 ### 已知不稳定点
 

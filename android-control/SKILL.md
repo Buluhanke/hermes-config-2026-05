@@ -382,6 +382,23 @@ $ADB -s $D reboot
 3. **别封 `display.api.mina.mi.com`**：它同时承载语音通道，封了立刻 `MICO.brainlog: Channel:start: failed to connect`，语音全废。
 4. 删完清残留：`/data/data/com.qiyi.video.speaker`、`/data/system/package_cache/*/iQIYISDK-*`、`/data/dalvik-cache/arm/system@app@*@classes.*`。
 
+### 恢复：把删掉的系统 app 装回去
+
+备份是 `cp -a` 到 `/data/local/tmp/<dir>/`，恢复就是反向拷回 + 重启（PM 会重新扫描）：
+
+```bash
+$ADB -s $D root && sleep 2
+$ADB -s $D shell "su 0 mount -o rw,remount /"
+$ADB -s $D shell "su 0 cp -a /data/local/tmp/app_backup/MicoAppStore /data/local/tmp/app_backup/MicoVoip /system/app/"
+$ADB -s $D shell "su 0 sync; su 0 mount -o ro,remount /"
+$ADB -s $D reboot
+$ADB -s $D shell "pm list packages -s" | grep -iE '<包名片段>'   # 验证已回 PM 表
+```
+
+`cp -a` 必须保留（连同 selinux 上下文、权限、时间戳），用普通 `cp` 丢 seclabel 会导致包加载失败。**拷完必须重启**才进 PackageManager 表。
+
+**排查铁律**：自己删过系统 app 后设备出现异常（卡顿、忙音、服务反复断），**先把删的恢复回去再判断**，不要直接归因于“我删错了”。本次实测：把被删的 6 个系统 app 全恢复后，异常（MQTT 反复断）依旧存在 → 根因在设备内存/云端长连接，不在删除。恢复动作本身是一个高性价比的排除法，不做就只能在猜测上打转。
+
 ### 删不掉的剩余部分
 
 「推荐/剧集/电影/综艺/儿童」tab 是小米自家影视内容流（mitv），**无独立 APK**，由 launcher 主 API 下发、与小爱语音共用服务器。封接口 → 语音断；删 MicoLauncher.apk → 小爱语音全废。所以只能做到：第三方平台（优酷/腾讯/爱奇艺/抖音）tab 全空白，小米自家推荐位仍在。这一边界必须向用户说明，不要承诺“整个视频页消失”。

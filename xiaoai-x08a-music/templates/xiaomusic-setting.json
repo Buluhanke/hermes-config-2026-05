@@ -1,0 +1,20 @@
+{
+  "music_path": "/Users/<user>/xiaomusic/music",
+  "conf_path": "/Users/<user>/xiaomusic/conf",
+  "download_path": "/Users/<user>/xiaomusic/music/download",
+  "temp_path": "/Users/<user>/xiaomusic/music/tmp",
+  "cache_dir": "/Users/<user>/xiaomusic/music/cache",
+  "log_file": "/Users/<user>/xiaomusic/xiaomusic.log",
+
+  "hostname": "http://<本机 LAN IP>",
+  "port": 8090,
+  "public_port": 8090,
+
+  "mi_did": "<目标设备 miotDID>",
+
+  "use_music_api": true,
+  "continue_play": true,
+  "enable_analytics": false,
+  "disable_httpauth": true,
+  "enable_config_example": false
+}
