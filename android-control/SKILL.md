@@ -275,6 +275,148 @@ device.screenshot()               # 截图
 铁律：清理前先分类并向用户确认范围；账号数据、刷机备份、lamda 运行时一律不动。
 升级铁律：包名或大版本变了，**不要**直接搬数据目录或改包名 restore，先扫 dex 找 App 自带的迁移 Activity。
 
+## 关闭系统 OTA 自动升级（小爱音箱 X08A 实测配方）
+
+目标：让设备不再自动/静默升级（改机后最怕升级回滚被删改）。**不要删 /system 里的 APK**——`ro.boot.veritymode=enforcing` 的设备删系统文件会 verity 校验失败无法开机。
+
+### 1. 定位升级包与 OTA 端点
+
+```bash
+ADB=/Users/aimac/.local/bin/adb; D=<设备>
+$ADB -s $D shell "pm list packages | grep -iE 'upgrade|ota|update|firmware'"
+# X08A 命中：com.xiaomi.mico.romupdate
+$ADB -s $D shell "pm path com.xiaomi.mico.romupdate"   # /system/priv-app/MicoRomUpdate/MicoRomUpdate.apk
+$ADB -s $D pull /system/priv-app/MicoRomUpdate/MicoRomUpdate.apk ./x.apk
+unzip -o -q x.apk -d x && strings -a x/classes*.dex | grep -oE 'https?://[a-zA-Z0-9._/-]+' | sort -u
+# X08A 唯一 OTA 端点：https://api.miwifi.com/rs/grayupgrade/v2/
+```
+
+同时确认风险等级：`getprop ro.boot.slot_suffix; getprop ro.build.ab_update` → `_b` + `true` = A/B 分区，后台写完 B 槽重启即静默升级，必须关。
+
+### 2. 三重封锁（缺一不可）
+
+```bash
+$ADB -s $D shell "pm disable-user --user 0 com.xiaomi.mico.romupdate"
+$ADB -s $D shell "su 0 pm hide com.xiaomi.mico.romupdate"        # 必须 su 0，shell 报 MANAGE_USERS SecurityException
+$ADB -s $D shell "su 0 pm suspend --user 0 com.xiaomi.mico.romupdate"
+$ADB -s $D shell "dumpsys package com.xiaomi.mico.romupdate | grep 'User 0:'"
+# 目标：hidden=true suspended=true enabled=3
+```
+
+### 3. 坑：persistent 应用禁用后进程仍被 AMS 拉起
+
+`dumpsys package` 里 `flags=[SYSTEM HAS_CODE PERSISTENT ...]` 的应用，`pm disable-user` 之后 AMS 仍会反复重启它的**空壳进程**（父进程 zygote，`kill -9` 秒级重生，PID 变但进程名在）。这是 Android 9 restartPersistentApps 不查 PM enabled 状态，不是没禁用成功。
+**重启一次后该进程就彻底不起了**（hidden=true 生效，AMS 不再启动它），所以判断标准必须是「重启后 `ps -A | grep <包>` 为空」，不是「kill 后立即为空」。
+
+### 4. 坑：pm hide 会把 enabled 状态冲回 DEFAULT
+
+执行 `pm hide` 后 `enabled=3` 变 `enabled=0`（DEFAULT），且**重启后 enabled 恒为 0**（hidden 与 enabled 在 package-restrictions 里互斥落盘）。
+结论：别执着于 enabled=3。真正持久的是 `hidden=true` + `suspended=true`，两者重启后保持，且足以让包不可见、组件不解析、进程零启动。要 enabled=3 就在每次开机后补一条，非必需。
+
+### 5. 运行时兜底（iptables 封该 app 出站，重启丢失）
+
+```bash
+APPUID=$($ADB -s $D shell "dumpsys package com.xiaomi.mico.romupdate | grep -m1 'userId=' | sed 's/.*userId=//'" | tr -d '\r')
+# X08A = 10022 (u0_a22)
+$ADB -s $D shell "su 0 iptables -I OUTPUT 1 -m owner --uid-owner $APPUID -j REJECT"
+```
+设备无 Magisk/init.d 时此规则重启即丢，只作本次运行加固；主线防线仍是 hidden+suspended。
+**变量名别用 `UID`**：bash 里 `UID` 是只读变量，赋值静默失败会拿本机 uid（501）去封设备，误封无关 uid。用 `APPUID`。
+
+### 6. 验收清单（缺一项不算关掉）
+
+```bash
+$ADB -s $D shell "ps -A | grep <包>"                                   # 空
+$ADB -s $D shell "pm list packages | grep <包>"                        # 空（已隐藏）
+$ADB -s $D shell "su 0 logcat -c; am broadcast -a com.xiaomi.mico.romupdate.action.CHECK_UPDATE"
+$ADB -s $D shell "su 0 logcat -d | grep -iE 'grayupgrade|api.miwifi.com|<包日志TAG>'"   # 空 = 广播无响应
+$ADB -s $D reboot   # 重启后再跑一遍上面三条，全部为空才算持久
+```
+
+### 7. 恢复升级
+
+```bash
+$ADB -s $D shell "su 0 pm unsuspend --user 0 com.xiaomi.mico.romupdate"
+$ADB -s $D shell "su 0 pm unhide com.xiaomi.mico.romupdate"
+$ADB -s $D shell "pm enable --user 0 com.xiaomi.mico.romupdate"
+$ADB -s $D shell "su 0 iptables -D OUTPUT -m owner --uid-owner 10022 -j REJECT"
+```
+
+### 8. 别封 mqtt/云端通道
+
+`com.xiaomi.mico.mqtt.service` → `broker.miwifi.com` 承载语音/控制等全部云端功能，封它会废掉音箱。升级只需封 romupdate 一条链，云端即便下发 force-update 指令也没有可执行的安装器。
+
+## 删除设备上的「影视」应用（X08A 真删配方，已实测）
+
+**先找对目标**：影视不是只有 launcher 内嵌模块，/system/app 下另有三份独立 APK，删掉它们对应平台的内容会真变空白。
+
+```bash
+ADB=/Users/aimac/.local/bin/adb; D=<设备>
+$ADB -s $D shell "su 0 find /system -maxdepth 3 -iname '*.apk' | grep -iE 'youku|qiyi|tencent|video|tv'"
+# X08A 命中：/system/app/Youku(20M) /system/app/TxVideo(6M) /system/app/iQIYISDK(46M)
+# 包名：com.youku.iot / com.tencent.qqlive.audiobox / com.qiyi.video.speaker
+# 注意：这三个包 installed=false（pm path 无输出、pm list 默认不显示），务必用 pm list packages -u 查
+```
+
+### 真删步骤（verity 已关 → remount / → rm）
+
+```bash
+$ADB -s $D root                                    # userdebug 可用
+$ADB -s $D shell "su 0 mkdir -p /data/local/tmp/tv_backup && su 0 cp -a /system/app/Youku /system/app/TxVideo /system/app/iQIYISDK /data/local/tmp/tv_backup/"
+$ADB -s $D disable-verity                          # 输出“Verity already disabled on /”也照旧执行
+$ADB -s $D reboot && sleep 30 && $ADB -s $D wait-for-device
+$ADB -s $D root
+$ADB -s $D shell "su 0 mount -o rw,remount /"      # 关键：挂载点是 / 不是 /system（/system 不在 /proc/mounts）
+$ADB -s $D shell "su 0 rm -rf /system/app/Youku /system/app/TxVideo /system/app/iQIYISDK"
+$ADB -s $D shell "su 0 sync; su 0 mount -o ro,remount /"
+$ADB -s $D reboot
+```
+
+**验证**：`pm list packages -u | grep -iE 'youku|qqlive|qiyi'` 为空；界面「腾讯视频」「优酷」「抖音」tab 全部变空白灰块（已截图核实）。
+
+### 必踩的坑
+
+1. **点左侧「爱奇艺」图标会触发应用商店自动下载安装完整版爱奇艺**（实测 30 秒内装上 17.9.0，`firstInstallTime` 就是点击时刻）。删了 APK 后必须顺手禁掉下载页：
+   `su 0 pm disable --user 0 com.xiaomi.mico.appstore/com.xiaomi.mico.appstore.AppDownloadStatusActivity`，否则一点图标就装回来。
+2. **`ro.boot.veritymode` 仍显示 enforcing 不代表不能写**：`disable-verity` 会提示 “Verity already disabled on /”，之后 `mount -o rw,remount /` 就能写；写完 `mount -o ro,remount /` 恢复只读。
+3. **别封 `display.api.mina.mi.com`**：它同时承载语音通道，封了立刻 `MICO.brainlog: Channel:start: failed to connect`，语音全废。
+4. 删完清残留：`/data/data/com.qiyi.video.speaker`、`/data/system/package_cache/*/iQIYISDK-*`、`/data/dalvik-cache/arm/system@app@*@classes.*`。
+
+### 删不掉的剩余部分
+
+「推荐/剧集/电影/综艺/儿童」tab 是小米自家影视内容流（mitv），**无独立 APK**，由 launcher 主 API 下发、与小爱语音共用服务器。封接口 → 语音断；删 MicoLauncher.apk → 小爱语音全废。所以只能做到：第三方平台（优酷/腾讯/爱奇艺/抖音）tab 全空白，小米自家推荐位仍在。这一边界必须向用户说明，不要承诺“整个视频页消失”。
+
+### 早期无效尝试（不要再浪费时）
+
+1. **iptables 按 SNI 字符串封**：规则能插入、`xt_string` 模块在，但 HTTP/2 连接池复用后不再握手，SNI 不再出现 → 拦不住。
+2. **hosts bind mount**（未破 verity 时）：mount 看似成功（`/proc/mounts` 显示 userdata→/system/etc/hosts）、shell `cat` 能读，但 app 解析走 netd，**netd 在独立 mount namespace 看不到 bind mount**，`ping` 仍解析到 fake-ip。设备无 `nsenter`。
+   → 破 verity 后直接改 **真实 `/system/etc/hosts` 文件**则有效（`ping` 立即返回 127.0.0.1），但仅靠它删不掉小米影视流。
+
+### 刷机包 / A-B 槽状态取证（不刷也能查清楚）
+
+用户说“刷机包刷进去”时，**先取证再动手**，大部分情况不用刷：
+
+```bash
+ADB=/Users/aimac/.local/bin/adb; D=<设备>
+$ADB -s $D shell "su 0 bootctl get-current-slot"        # 0=A, 1=B = 当前跑的槽
+$ADB -s $D shell "su 0 bootctl get-number-slots"
+# 切槽（只在必要时用，起不来要拆机接内部USB进BROM）
+# $ADB -s $D shell "su 0 bootctl set-active-boot-slot 0"
+```
+
+**判别某槽 system 是什么版本**：`pm list packages -s` 只能看到当前槽。对比全盘备份里的 `system_a.bin` / `system_a_patched.bin` 用 debugfs 列目录：
+
+```bash
+DBG=/opt/homebrew/opt/e2fsprogs/sbin/debugfs   # brew install e2fsprogs
+$DBG -R "ls -p /system/app" system_a.bin      | sed 's|.*/\([^/]*\)/[0-9]*/$|\1|' | sort > /tmp/a.txt
+$DBG -R "ls -p /system/app" system_a_patched.bin | sed 's|.*/\([^/]*\)/[0-9]*/$|\1|' | sort > /tmp/p.txt
+diff /tmp/a.txt /tmp/p.txt                    # 这就是补丁到底改了什么
+```
+
+**boot.img 差异比对**（找出 patched boot 改了什么）：解析 ANDROID! 头 → 按 page 对齐取 ramdisk → gunzip 得 cpio → 按 newc 格式解析条目算 md5。X08A 实测 patched boot **只改了 `prop.default`**（ro.secure/ro.adb.secure/ro.debuggable + `persist.sys.usb.config=mtp,adb,adb` 重复 adb）——这个重复值大概率就是刷后起不来的原因。
+
+**铁律**：如果刷机包会删掉 `MicoWakeup` / `MicoAssistant`，而用户又要求保留小爱语音，**不要刷**——直接在运行系统删掉包里其余 app 效果相同，零砖风险，且保留语音。删前把目录 `cp -a` 到 `/data/local/tmp/app_backup/`。
+
 ## 熄屏 / 锁屏下操作
 
 用户锁屏后 adb 操作不中断；点亮、判定锁屏态、调 PIN 盘解锁的完整命令见 `references/headless-operation.md`。
@@ -419,6 +561,55 @@ v3.5.0 把包名从 com.idormy.sms.forwarder 改成 cn.ppps.forwarder，Android 
 保活：`dumpsys deviceidle whitelist +cn.ppps.forwarder`。
 华为自启动：appops 无 AUTO_START 操作，只能在 app 内「开机启动」跳系统设置手动开。
 验证：`dumpsys package cn.ppps.forwarder` 的 User 0 runtime permissions 全 granted=true；输出里 User 130 那段 granted=false 是副用户，忽略。
+
+### 21. 「XX 屡次停止运行」弹窗翻来覆去（崩溃循环 / OOM）
+
+不用看表面现象，先抓真堆栈再动手，三步定位：
+
+```bash
+ADB=/Users/aimac/.local/bin/adb
+# 1) 取崩溃堆栈（dropbox 比 logcat 全，重启后仍留）
+$ADB shell dumpsys dropbox --print > /tmp/dropbox.txt
+python3 -c "
+import re; d=open('/tmp/dropbox.txt',errors='ignore').read()
+for b in d.split('Process: <包名>')[1:]:
+    e=re.search(r'(java\.lang\.\w+Error[^\n]*)',b); a=re.search(r'at (<包名>[^\n]*)',b)
+    print(e.group(1)[:120] if e else '?'); print('  ',a.group(1)[:90] if a else '?')"
+# 2) 谁在把它反复拉起来（关键！）
+$ADB shell dumpsys activity services <包名> | grep -E "Client AppBindRecord|restartCount|crashCount"
+# 3) 堆限额 —— OOM 类崩溃必看
+$ADB shell getprop dalvik.vm.heapgrowthlimit   # App 实际可用堆上限
+$ADB shell getprop dalvik.vm.heapsize          # 理论上限
+$ADB shell getprop ro.config.low_ram           # true = 系统按低内存收紧堆
+```
+
+**典型形态：** `OutOfMemoryError: Failed to allocate a 68707880 byte allocation ... max allowed footprint 109589800` 固定字节数 + 固定某一行的 `okhttp3.ResponseBody.string()` —— 老版本 App 把巨大 HTTP 响应一次性读成 String（65.5MB 字节 → UTF-16 String 需约 131MB），堆上限 128MB 必然炸。**只要 App 运行就会炸**，所以光清缓存/清数据没用，必须让它不运行或给它更大堆。
+
+**止血顺序（已实测）：**
+
+```bash
+P=<包名>
+# a) 先备份登录态再动
+$ADB shell "su 0 tar czf /data/local/tmp/p.tgz -C /data/user/0/$P shared_prefs"
+$ADB pull /data/local/tmp/p.tgz ./ && $ADB shell "su 0 rm /data/local/tmp/p.tgz"
+# b) 禁掉“被拉起”的两个入口（service 名从第 2 步 dumpsys 里读）
+$ADB shell "su 0 pm disable --user 0 $P/.service.XXXService"
+$ADB shell "su 0 pm disable --user 0 $P/com.xiaomi.push.service.XMPushService"
+# c) 补禁推送/自启 receiver（开机链路）
+$ADB shell "su 0 pm disable --user 0 $P/.framework.push.PushReceiver"
+$ADB shell "su 0 pm disable --user 0 $P/com.xiaomi.push.service.receivers.NetworkStatusReceiver"
+$ADB shell "su 0 pm disable --user 0 $P/com.xiaomi.push.service.receivers.PingReceiver"
+# d) 降权后台 + 止进程
+$ADB shell "su 0 cmd appops set $P RUN_IN_BACKGROUND ignore"
+$ADB shell "su 0 am force-stop $P"
+$ADB shell "su 0 sync"
+```
+
+**验证必须包含重启**（开机广播是崩溃循环的主要复燃点）：记录 `dumpsys dropbox | grep -c <包名>` → `adb reboot` → 开机后连续观察 ≥2 分钟「进程数恒 0 + 崩溃数不增 + 截图无弹窗」。只验证“当前没崩”不算修好。
+
+**坑：system app 的组件级禁用重启后会丢**。`dumpsys package` 里 `Package Changes: Sequence number=0` 且 `disabledComponents` 变少 = 状态被重置。补禁后 `su 0 sync` 落盘；仍反复丢就直接包级禁用 `pm disable-user --user 0 <包名>`（持久、可逆）。
+
+**看绑定方报错别误判为故障**：调用方（如 `com.xiaomi.micolauncher` 绑 `com.xiaomi.smarthome/.service.MiuiService`）在服务被禁后只会打 `W ActivityManager: Unable to start service ... not found`，**不会崩也不会弹窗**，属正常降级。副作用：依赖该服务的功能（如米家设备控制）会失效，需向用户说明并给恢复命令 `pm enable --user 0 <包名>/<组件>` + `pm enable $P`。
 
 ### 18. 坐标点击全落空先查屏幕方向
 `input tap` 点首页图标却进资讯、点卡片却跳导航，多半是**横竖屏翻转**导致坐标基准错了，不是控件不可点。同一台设备不同场次会在 `1600x2560`（竖）和 `2560x1600`（横）间切换，视频类页面尤其容易转横屏。每次写死坐标前先用 dump 的 bounds 现取（wrt 当前方向）。同一台设备不同场次会在 `1600x2560` 和 `2560x1600` 间切换，视频类页面尤其容易转横。注意 `wm size` 只报物理尺寸、不随旋转变化，`screencap` PNG 和 dump bounds 才是当前方向——别用 wm size 推断当下是横是竖。`input tap` 点首页图标却进资讯、点卡片却跳导航，都是坐标基准错了而不是控件不可点。
