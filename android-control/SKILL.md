@@ -417,6 +417,26 @@ diff /tmp/a.txt /tmp/p.txt                    # 这就是补丁到底改了什�
 
 **铁律**：如果刷机包会删掉 `MicoWakeup` / `MicoAssistant`，而用户又要求保留小爱语音，**不要刷**——直接在运行系统删掉包里其余 app 效果相同，零砖风险，且保留语音。删前把目录 `cp -a` 到 `/data/local/tmp/app_backup/`。
 
+**有 root + 系统分区可写时，能真正做到重启不掉（X08A 实测）**：写一个独立的 init 脚本 `/system/etc/init/adbtcp.rc`，两个触发点缺一不可——
+
+```bash
+ADB=/Users/aimac/.local/bin/adb; D=<设备>
+$ADB -s $D root && sleep 2
+$ADB -s $D shell "su 0 mount -o rw,remount /"      # 挂载点是 /，不是 /system
+$ADB -s $D shell "su 0 sh -c 'cat > /system/etc/init/adbtcp.rc <<EOF
+on boot
+    setprop service.adb.tcp.port 5555
+on property:sys.boot_completed=1
+    setprop service.adb.tcp.port 5555
+    start adbd
+EOF'"
+$ADB -s $D shell "su 0 chmod 644 /system/etc/init/adbtcp.rc; su 0 sync; su 0 mount -o ro,remount /"
+```
+
+为什么两条都要：`on boot` 让插着数据线开机时 tcp 端口立刻生效；`on property:sys.boot_completed=1` 里的 `start adbd` 必不可少——adbd 的 service 定义带 `disabled`（见 `/init.usb.rc`），只会被 USB 配置属性 trigger 拉起，**只接电源不插数据线时 USB 不枚举、adbd 根本不会启动**，光设端口没用。写完重启验证 `getprop service.adb.tcp.port` = 5555 且 `nc -z <ip> 5555` OPEN。
+
+前提：verity 已关（`adb disable-verity`）。若系统盘 remount 失败，这条走不通，回落到 USB 重开。
+
 ## 熄屏 / 锁屏下操作
 
 用户锁屏后 adb 操作不中断；点亮、判定锁屏态、调 PIN 盘解锁的完整命令见 `references/headless-operation.md`。

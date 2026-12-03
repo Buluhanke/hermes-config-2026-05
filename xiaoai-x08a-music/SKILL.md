@@ -102,6 +102,66 @@ $ADB shell dumpsys audio | grep "state:started" | tail -2            # USAGE_MED
 
 ---
 
+## 方案 B：xiaomusic 服务端推流播放（2026-12 实测通）
+
+本地音乐库 → 后端推 URL → 音箱拉音频。项目 `hanxi/xiaomusic`（**已 ARCHIVED 停维**，X08A 在支持列表）。
+
+### 安装（无 Docker 时用 venv + pip）
+
+```bash
+python3 -m venv ~/.xiaomusic-venv
+~/.xiaomusic-venv/bin/pip install -U xiaomusic -i https://pypi.tuna.tsinghua.edu.cn/simple
+mkdir -p ~/xiaomusic/music ~/xiaomusic/conf
+# 首次必须让 --enable_config_example 在 cwd 生成 config-example.json，再据此写 conf/setting.json
+cd ~/xiaomusic && ~/.xiaomusic-venv/bin/xiaomusic --port 8090 --hardware X08A --enable_config_example
+```
+
+### 启动命令（三个环境变量缺一不可）
+
+```bash
+cd ~/xiaomusic && \
+export SSL_CERT_FILE="$HOME/.xiaomusic-venv/lib/python3.14/site-packages/certifi/cacert.pem" && \
+export REQUESTS_CA_BUNDLE="$SSL_CERT_FILE" && \
+export XIAOMUSIC_ENABLE_ANALYTICS=false && \
+~/.xiaomusic-venv/bin/xiaomusic --port 8090 --hardware X08A --config ~/xiaomusic/conf/setting.json
+```
+
+### 四个必踩的坑
+
+1. **X08A 不在 `NEED_USE_PLAY_MUSIC_API` 列表里**（列表有 X08C/X08E/X8F/X4B/LX05/OH2/OH2P/X6A，偏偏漏 X08A）→ 走旧播放接口 → 小米云报 `远程控制超时 code 3012`，指令全不生效。**必须在 setting.json 设 `use_music_api: true` 强制走 music API**。这是能出声的关键，改完立刻生效（`status=1` + position 递增）。
+2. **Python 3.14 下 sentry-sdk 1.45.1 必崩**：`TypeError: cannot pickle 'FrameLocalsProxy' object`，崩在 `sentry_sdk/utils.py serialize_frame`。xiaomusic 在 `cli.py` 硬编码了 `sentry_sdk.init(dsn=…glitchtip.hanxi.cc)`。注释掉该初始化（顺便避免数据发往作者服务器）；`ignore_logger("miservice")` 用 try/except 包住。
+3. **Python 3.14 缺 CA 证书**：不设 `SSL_CERT_FILE` 时报 `SSLCertVerificationError: unable to get local issuer certificate`，连不上 `api2.mina.mi.com` → 登录失败、设备列表为空（表现为 `device_list: []`，很容易误判成账号问题）。
+4. **`public_port` 必须等于实际监听端口**：默认 58090 是 Docker 映射惯例，pip 直跑时要改成 8090，否则音箱按 `hostname:public_port` 拉音频连不到服务。
+
+### 登录：密码登录已被小米封，只能扫码
+
+```bash
+# 账号密码走 miservice 会 KeyError: 'userId'（小米接口拒绝密码登录）
+curl -s http://127.0.0.1:8090/api/get_qrcode        # 字段：qrcode_url / status_url / expire_seconds
+# 有效期仅 120 秒；用 qrcode_url 生成图片给用户扫
+~/.xiaomusic-venv/bin/python -c "import json,qrcode;d=json.load(open('qr.json'));qrcode.make(d['qrcode_url']).save('qr.png')"
+```
+扫完等 5–10 秒，`conf/auth.json` 出现 passToken/userId 即登录成功（不是 `.mi.token`）。
+
+### 设备与播放验证
+
+```bash
+curl -s "http://127.0.0.1:8090/getsetting?need_device_list=true"   # 看 device_list 有无 X08A、取 miotDID
+curl -s -X POST http://127.0.0.1:8090/cmd -H 'Content-Type: application/json' \
+  -d '{"did":"<miotDID>","cmd":"播放本地歌曲<文件名不带扩展名>"}'
+curl -s "http://127.0.0.1:8090/getplayerstatus?did=<did>"          # status=1 且 position 递增 = 真在播
+```
+
+设置页直链 `http://<ip>:8090/static/default/setting.html`（首页 `/` 只是主题选择页，没有设置入口）。
+
+### 已知不稳定点
+
+- **根因：设备 MQTT 长连接反复断，不是配置错**。`su 0 logcat | grep MqttConnectionClient` 会看到 `send Message failed! isCallbackConnected:false`，同时 `MICO.init: MqttMonitor mqtt onServiceDisconnected` 反复报；表现就是小米云总是回 `ubus ... {"msg":"远程控制超时","code":3012}`，播放指令送达率低，`getplayerstatus` 返回的是陈旧缓存（标题/进度卡在同一个旧值上）。TTS 偶尔成功就是那几次连接刚好通。
+- X08A 只有 963MB RAM，开机后 `MiVpmService`（语音唤醒）常驻 60–77% CPU，可用内存跌到 20–45MB。已试无效：`dumpsys deviceidle whitelist` 加白名单、drop_caches、`am kill-all`、重启 MQTT 服务、恢复被删的 6 个系统 app。**这台机器的硬件余量是硬上限**，不要在这上面反复调参数。
+- 设备自带小米音乐会抢播放：先 `POST /device/stop` 再推，仍会串台。
+- wav 实测播不动（播放器界面开了但 `state=1` 不播）；`afconvert -f m4af -d aac x.wav x.m4a` 可转 m4a（macOS 自带，mp3 转不出来）。TTS 走 mp3 是可用的。
+- 结论口径：在这台 X08A 上，xiaomusic 只能做到“通道打通 + 偶发成功”，不能当稳定播放器。对稳定性有要求时改用设备本地 MusicFree（方案 A），那个不依赖云端控制链路。
+
 ## 坑点
 
 ### 1. 弹窗/工具栏的小按钮 `input tap` 点不动（本机最大坑）
