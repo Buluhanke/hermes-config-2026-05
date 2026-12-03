@@ -404,6 +404,102 @@ cat ~/.hermes/logs/qiyi_guard.log                                # 只有真卸�
 
 **为何不直接禁 micolauncher**：它的 `:miot`/`:pushservice` 承载语音，禁了整个音箱变哑。守护脚本是唯一兼顾两者的做法。
 
+### 彻底移除小爱桌面入口（保留语音能力）
+
+小爱桌面的儿童/教育/影视栏目无法关，但可以**只禁它的 Launcher activity**（界面入口），服务全部保留。
+
+```bash
+adb root        # 必须 root，否则 SecurityException: Shell cannot change component state
+adb shell pm disable --user 0 com.xiaomi.micolauncher/com.xiaomi.micolauncher.Launcher
+# → Component {...} new state: disabled
+
+adb shell input keyevent 3                    # HOME 键 → 直接进 atvlauncher ✓
+adb shell am start -n com.xiaomi.micolauncher/.Launcher
+# → Error: Activity class {...} does not exist   ✓ 入口已断
+```
+
+**保留不受影响的服务**（实测均在跑）：
+- `com.xiaomi.micolauncher`（主进程）
+- `com.xiaomi.micolauncher:miot`（MiotHostService，智能家居）
+- `com.xiaomi.micolauncher:pushservice`
+- `MiVpmService`（语音唤醒）
+- AIVS 语音通道（日志可见 `EngineImpl: versionName=1.17.1` + `WSChannel:reset mWsClient` 属正常重连）
+
+**恢复**：
+```bash
+adb shell pm enable com.xiaomi.micolauncher/com.xiaomi.micolauncher.Launcher
+```
+
+**排障提示**：禁 activity 后若语音无屏幕反馈属正常（语音走 AIVS 通道而非界面）；若用户反馈语音完全不响应，先 `pm enable` 恢复再查，不要先去改 hosts 或装东西。
+
+### 纯净桌面：LtvLauncher（FLauncher 开源分支，推荐）
+
+| 项 | 值 |
+|---|---|
+| 项目 | `leanbitlab-org/LtvLauncher`（fork 自 `osrosal/flauncher` → `gitlab.com/flauncher/flauncher`）|
+| 许可 | **GPL-3.0**（无广告/无推荐/无内购/无遥测）|
+| 包名 | **`com.leanbitlab.ltvL`**（注意末尾是大写 L，**不是** `me.efesser.flauncher`）|
+| 版本 | v2026.11.28 |
+| X08A 用哪个 | `LTvLauncher-armeabi-v7a-release.apk`（9MB，32位）|
+
+```bash
+curl -sL -o ltv.apk "https://github.com/leanbitlab-org/LtvLauncher/releases/download/v2026.11.28/LTvLauncher-armeabi-v7a-release.apk"
+adb install -r ltv.apk
+adb shell monkey -p com.leanbitlab.ltvL -c android.intent.category.LAUNCHER 1   # 首次拉起
+adb shell cmd package set-home-activity com.leanbitlab.ltvL/com.leanbitlab.ltvL.MainActivity
+```
+
+界面：TV Apps / Non-TV Apps / Favorites 三类分区 + 时钟 + WiFi 状态，深色 OLED 友好，1280x800 横屏适配完美。
+
+**与 ATV Launcher 对比**：ATV（`ca.dstudio.atvlauncher.pro`，atvlauncher.com/dl/atv-launcher.apk，9.1MB）闭源 + 14 天 Pro 试用（之后基础功能仍可用）；LtvLauncher 完全免费开源，真正“纯净”。两个可共存，Ltv 出问题就切回 ATV。
+
+**避坑**：FLauncher 官方仓库 `urandom-org/FLauncher` 已 404；F-Droid 也无 `de.marmaro.krt.flauncher`。别在那两个地址上浪费时间。
+
+### 存储清理实测（961MB → 241MB，省 720MB / 75%）
+
+| 项目 | 大小 | 命令 |
+|---|---|---|
+| **dalvik-cache（最大单项）** | 236 MB | `rm -rf /data/dalvik-cache/*`（重启自动重建，会回升到 ~400MB，属正常）|
+| 当贝市场 | 23 MB | `pm uninstall com.dangbeimarket` |
+| 已禁用 app 的数据 | 29 MB | `rm -rf /data/data/<pkg>`（soundbox 14 + smarthome 13 + romupdate 1 + provision 1）|
+| 小爱桌面缓存 | 22 MB | `rm -rf /sdcard/Android/data/com.xiaomi.micolauncher/{cache,files}/*` |
+| **自动下载的 APK** | 10 MB | `rm -rf /sdcard/Download/*.apk`（ThirdPartyAppsSetup 偷偷下的当贝市场安装包）|
+| anr 崩溃日志 | 9 MB | `rm -rf /data/anr/*` |
+| 杂项日志 | 5 MB | `/sdcard/{wifiLogs,vpm,mipush,miio,dangbei*}/*` |
+| 临时文件 | 16 MB | `/data/local/tmp/*`、`/cache/*` |
+
+**防自动装应用**：`pm disable-user --user 0 com.xiaomi.mico.appstore`（关掉一个下载渠道，以后用 adb 装 app 即可）
+
+**关键认知**：清已禁用 app 的 `/data/data` 数据**完全不影响功能**（app 本身已禁用），是最安全的腾空间手段。`/data/app` 里体积大的往往是用户自己装的（实测 MacroDeck 43MB、LtvLauncher 29MB、ATV 17MB）。
+
+**不要反复清 dalvik-cache**：它会在重启后恢复到相近体积，反复清只会让每次开机 dexopt 变慢。
+
+### 无线调试持久化（关机重启实测通过）
+
+```bash
+adb root                                        # 必须 root，否则 setprop 失败
+adb shell setprop persist.adb.tcp.port 5555
+adb shell getprop persist.adb.tcp.port          # → 5555
+```
+
+**实测 2026-12-03（真实关机验证）**：
+```
+20:57  设备 ping 100% 丢包（完全关机）
+20:59  设备开机，未执行任何 adb tcpip 命令，adb connect 直接成功
+20:59  uptime → up 2 min（证明真重启）
+```
+
+重启后核验：`persist.adb.tcp.port=5555` ✓、`netstat -tln | grep 5555` → `tcp6 :::5555 LISTEN` ✓、默认桌面 LtvLauncher ✓、pm disable-user 状态全部保留 ✓。
+
+**重启后不要立即连**：WiFi 就绪 + adbd 初始化需 **60-90 秒**，期间报 `Connection refused` 属正常，轮询等待即可（实测 75 秒上线）。
+
+```bash
+# 推荐的等待方式
+for i in $(seq 1 8); do ping -c1 -W1 192.168.8.113 >/dev/null 2>&1 && { adb connect 192.168.8.113:5555; break; }; sleep 15; done
+```
+
+**对比其他设备**：华为平板 MRX-W29（无 root）做不到——`adb tcpip` 只是运行时属性，重启即丢，原生无线调试被华为砍掉。X08A 有 root 才能用 persist 方案。
+
 ## 坑点
 
 ### 1. 弹窗/工具栏的小按钮 `input tap` 点不动（本机最大坑）
