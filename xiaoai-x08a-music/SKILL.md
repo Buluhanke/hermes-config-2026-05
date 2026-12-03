@@ -236,6 +236,129 @@ curl -X POST http://127.0.0.1:8090/api/plugin-source/refresh    # 下到 conf/js
 - wav 实测播不动（播放器界面开了但 `state=1` 不播）；`afconvert -f m4af -d aac x.wav x.m4a` 可转 m4a（macOS 自带，mp3 转不出来）。TTS 走 mp3 是可用的。
 - 结论口径：在这台 X08A 上，xiaomusic 只能做到“通道打通 + 偶发成功”，不能当稳定播放器。对稳定性有要求时改用设备本地 MusicFree（方案 A），那个不依赖云端控制链路。
 
+## 系统精简：去儿童/教育推荐 + 删影视 app（2026-12 实测）
+
+### 桌面上的儿童/教育图标不是装的应用
+「教育」栏目里那些喜马拉雅儿童/贝乐虎/宝宝巴士/悟空拼音/**全是云端下发的推荐卡片**，点开才下载安装。`pm list packages -3` 里根本查不到它们，`pm list packages | grep -ciE 'ertong|babypanda|ximalaya|pinyin|kids'` 返回 0。
+
+关掉推荐的三条路都试过，**只有换桌面有效**：
+
+| 尝试 | 结果 |
+|---|---|
+| 改 `com.xiaomi.micolauncher_preferences.xml` | ❌ 无栏目开关（只有 `key_is_temp_child`、`KEY_MI_TV_VIP_STATUScom.gitv.xiaomiertong.vip` 等无关项）|
+| 改 `blacklist.realm` | ❌ 那是**通话黑名单**（`CallBlackListRealmObject`/`blackListNum`），与内容无关 |
+| hosts 屏蔽 `display.api.mina.mi.com`（桌面内容 API）| ❌ **桌面配置错乱**，整屏变成影视推荐（小猪佩奇/汪汪队/优酷/爱奇艺），必须回滚。别再用这招 |
+
+**正解：ATV Launcher（无广告、无推荐、只有应用列表）**
+
+```bash
+curl -sL -o atv.apk https://atvlauncher.com/dl/atv-launcher.apk   # 9.1MB / v0.1.43 / Android 6+
+adb install -r atv.apk
+adb shell cmd package set-home-activity ca.dstudio.atvlauncher.pro/ca.dstudio.atvlauncher.screens.launcher.LauncherActivity
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME  # 验证变成 atvlauncher
+```
+
+首次启动有欢迎页 → tap「暂时跳过」，再弹 Pro 试用 → 点确定关掉。免费版 14 天 Pro 后基础功能仍可用。
+**当贝桌面不合适**：没儿童内容但满屏影视推荐，违反「影视完全不要」。
+
+### 预装精简清单（`pm disable-user --user 0 <pkg>`，可随时 enable 恢复）
+
+**安全批（12 个，禁用后小爱语音核心不受影响）**：
+
+```
+com.xiaoxun.xun                小寻（儿童手表 app）
+com.ktcp.aiagent               腾讯 AI agent
+com.miui.hybrid.soundbox       快应用框架
+com.xiaomi.mico.gallery        相册
+com.xiaomi.mico.feedback       反馈
+com.mediatek.mtklogger         MTK 日志
+com.mediatek.engineermode      MTK 工程模式
+com.baidu.map.location         百度定位
+com.xiaomi.mico.visual.algorithm  视觉算法
+com.mediatek.duraspeed         MTK 加速
+com.xiaomi.micovoip            语音通话
+com.xiaomi.micooverrides       覆盖配置
+```
+
+禁用后验证语音仍活：`ps -A | grep -iE 'mico|xiaomi'` 应仍见 `com.xiaomi.micolauncher` + `:miot` + `:pushservice`，`dumpsys activity services com.xiaomi.micolauncher | grep -c ServiceRecord` 有 7 个。
+
+**有功能影响，先问用户再动**：
+
+| 包 | 体积 | 禁用后果 |
+|---|---|---|
+| `com.xiaomi.smarthome` 米家 | 78MB（最大）| 语音控智能家居失效 |
+| `com.xiaomi.mico.appstore` 应用商店 | 10MB | 设备上不能装 app（adb 装仍可）|
+| `com.sohu.inputmethod.sogou.tv` 搜狗输入法 | 10MB | 不能手动打字（语音/遥控不受影响）|
+
+### 影视 app：设备只预装优酷一个
+
+`pm list packages | grep -iE 'youku|iqiyi|qiyi|mango|hunan|cibn|kumi|video|cinema'` 只会命中 **`com.youku.iot`**（优酷）。爱奇艺、芒果TV、CIBN 酷喵**都没安装**——桌面见到的是云端推荐卡片。
+
+```bash
+adb shell pm uninstall com.youku.iot          # 彻底卸载，Success 后 pm list 查不到
+adb shell ls -d /data/data/com.youku* /sdcard/Android/data/com.youku* 2>/dev/null  # 应无输出
+```
+
+`com.ktcp.aiagent`（腾讯 AI）不含影视内容，走 disable-user 即可。
+
+### 刷机可行性（2026-12 调研结论：不建议刷）
+
+| 来源 | 状态 |
+|---|---|
+| **xiaoai.app**（专业小爱刷机站）| Pro 8 仍在「开发中」，只有 LX04 完成（V20260913-24214-ssh-v7）|
+| **小米官方 payload**（救砖）| ✅ 可下：新版 `cdn.cnbj1.fds.api.mi-img.com/xiaoqiang/rom/x08a/payload_1.4.122_e221c.bin`（659MB）/ 老版 `payload_inc_1.0.2_1.8.14_abdd5.bin`（368MB）|
+| **CSDN/网盘改版包** | ⚠️ 来源不明、无校验、无版本说明，变砖/后门风险 |
+
+设备本身 `mi_x08a-userdebug` + `adb root` 成功，**不需要刷任何第三方 ROM 就能精确删/禁预装**。A/B 双分区（boot_a/b、system_a/b、vendor_a/b、lk_a/b、tee_a/b、dtbo_a/b，`ro.build.ab_update=true`）能兜底，但改预装零风险、刷机有风险。
+
+### 系统分区写入（改 hosts 等）
+
+```bash
+adb shell "cat /proc/mounts | grep ' / '"   # 显示 /dev/root / ext4 **ro**
+adb remount                                  # → remount succeeded
+adb shell "echo '0.0.0.0 xxx.com' >> /etc/hosts"   # 之后才写得进去
+```
+
+`/system` 不在 `/proc/mounts` 里，别去找；`mount -o rw,remount /system` 会报 `'/system' not in /proc/mounts`。直接 `adb remount`。
+现有 hosts 已屏蔽影视域名：`display-aibox.v.mitvos.com`、`v.mitvos.com`、`ottimg.cdn.pandora.xiaomi.com`、`bss.tv.xiaomi.srv`、`pre.bss.tv.xiaomi.srv`、`sys.tv.mi.com`。
+
+### 存储清理（实测 961MB → 500MB，省 461MB / 48%）
+
+| 项目 | 路径 | 大小 |
+|---|---|---|
+| **被禁 app 的备份（回头看纯浪费）** | `/data/local/tmp/app_backup` | **214 MB** |
+| MusicFree 音/图缓存 | `/data/data/fun.upup.musicfree/cache/*` | 75 MB（audio-v2 41MB + image_manager 29MB）|
+| 影视 app 备份 | `/data/local/tmp/tv_backup` | 73 MB |
+| 小爱桌面推荐缓存 | `/sdcard/Android/data/com.xiaomi.micolauncher/cache/*` | 47 MB |
+| 下载的 APK | `/sdcard/Download/*.apk` | 30 MB |
+| 临时 DEX | `/data/local/tmp/dalvik-cache` + `/oat` | 16 MB |
+| 崩溃日志 | `/data/anr/dumptrace_*`、`/data/tombstones/*` | 8 MB |
+| bugreports | `/sdcard/bugreports/*` | 6 MB |
+
+**关键判断：`pm disable-user` 只禁用不卸载，APK 仍在原位置。** 验证方法：
+```bash
+adb shell pm path com.xiaomi.mico.appstore
+# → package:/system/app/MicoAppStore/MicoAppStore.apk     ← 还在，`pm enable` 一条命令就回来
+```
+所以为禁用操作备份 APK 是多余的，直接删。
+
+**不要删** `/data/dalvik-cache`（203MB）—— 删了下次启动自动重建，不省最终空间；但如果急需要空间做临时操作，它是最快的大块空间。
+
+### 内存实测（963MB RAM 硬上限）
+
+| 进程 | RSS | 能否动 |
+|---|---|---|
+| `com.xiaomi.micolauncher` | 166 MB | ❌ 语音服务 `:miot`/`:pushservice` 同包，禁了语音死 |
+| `system_server` | 124 MB | ❌ 系统核心 |
+| `ca.dstudio.atvlauncher.pro` | 120 MB | 当前桌面 |
+| `com.android.systemui` | 114 MB | 系统界面 |
+| `mico.settings` | 80 MB | 设置入口 |
+| `zygote` | 79 MB | 进程母体 |
+| `com.xiaomi.micovoip` | 78 MB | 已 disable-user 但系统仍拉起，`am force-stop` 无效 |
+| 搜狗输入法 | 75 MB | 打字要用 |
+
+**最大发现：三个 launcher 同时驻留 ≈ 398MB（全机 41%）**：micolauncher 165 + atvlauncher 120 + dangbei 113。禁用不用的当贝后立即省 138MB（RAM 54 + Swap 84）。`free -m` 里 `used` 含缓存，**真实可用看 `/proc/meminfo` 的 MemAvailable**（实测 409MB/963MB）。
+
 ## 坑点
 
 ### 1. 弹窗/工具栏的小按钮 `input tap` 点不动（本机最大坑）
@@ -247,8 +370,8 @@ curl -X POST http://127.0.0.1:8090/api/plugin-source/refresh    # 下到 conf/js
 ### 3. 包名是 `fun.upup.musicfree`
 不是老版本流传的 `com.nameislag.musicfree`。`am start -n fun.upup.musicfree/.MainActivity` 是快捷拉起方式。
 
-### 4. HOME 键弹「选择主屏幕应用」
-设备同时有 `com.xiaomi.micolauncher`（MicoLauncher）和 `com.dangbei.tvlauncher`（当贝桌面），无默认 launcher。`input keyevent 3` 会弹选择框挡板，测试时用 `am start` 拉起 App，别按 HOME，也不要替用户设默认桌面。
+### 4. HOME 键曾弹「选择主屏幕应用」
+设备同时有 `com.xiaomi.micolauncher`（MicoLauncher）和 `com.dangbei.tvlauncher`（当贝桌面）。**已固定设 ATV Launcher 为默认桌面**（见「系统精简」章节），HOME 键不再弹选择框。测 App 仍优先用 `am start` 拉起，别按 HOME 打断播放。
 
 ### 5. 部分 VIP 歌会跳过
 QQ音乐源热点榜里个别曲目（如林俊杰《愿与愁》）点了不播，队列自动切下一首（实测切到《慌啥子嘛》并正常播放）。属版权限制，不是安装失败。
