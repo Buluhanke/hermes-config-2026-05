@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.4
+version: 1.1.5
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -235,3 +235,4 @@ fact_store add:
 - v1.1.2 (2026-11-25): 修正 cron 落库结论——fact_store 工具 add 仍只读，但 proactive_learn.write_facts 直连 SQLite 可用且可召回；修复 gate_check 用正则解析 JSON verdict 导致恒 False、主动学习每天 0 落库的 bug（已实测落库 fact_id=1438）。
 - v1.1.3 (2026-11-26): 检查清单加第 8 条「技能层残留违规指令审计」——配置零绑定巡检过后，还要 grep 技能库里仍在教旧做法的 SKILL.md；本次据此重写 hermes-model-health v2.0.0。
 - v1.1.4 (2026-11-28): 修正 frontmatter 版本号（历史已记到 v1.1.3 但 frontmatter 停在 1.1.2）；知识源加 Skills over MCP 规范 + Hermes PR #160962 跟踪入口。本次夜间进化走 fact_gate（两条 score 71、sim 0.0）直连 SQLite 落库 fact 1507/1508，库 543→545，FTS 命中验证。
+- v1.1.5 (2026-12-05): 本机 stable v0.23.6 (a6d60eda2aa6) 已是最新、网关 8642 健康、零绑定巡检全链干净（fallback list 空、`fallback_providers: []`、无自动切换进程脚本、moa preset/top-level 均 `enabled: false`）；cron 多个 agent 任务 HTTP 429（模型侧瞬态，按第 4 条不加 fallback/pin）。上游仅 canary.20261204（MCP SDK v2 discover-first、fail-closed policy.py、hermes mcp CLI 简化为 6 verbs、`/reload mcp` diff-reconcile），属 canary 不升级，等 v0.24.0 正式说明版再评估（第 7 条）。PR #160962（Skills over MCP）仍 open（更新于 2026-11-28），无新变化。技能层审计第 8 条续扫：`hermes-config-tricks` 第 396 行把 `model.fallback_chain` 列为普通「降级链列表」与同文铁律矛盾，已改为禁用项标注。第 5 条：skills check 仅 keras `update_available`（源失效保留本地版，不 `--force`）、yuanbao/honcho `unavailable`，均跳过不变。

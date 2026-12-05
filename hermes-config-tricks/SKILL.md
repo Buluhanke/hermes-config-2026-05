@@ -393,7 +393,7 @@ hermes gateway restart --yes
 
 - `model.default` — 主模型名
 - `model.provider` — 提供商（如 custom:xxx）
-- `model.fallback_chain` — 降级链列表
+- `model.fallback_chain` — 主模型禁用项：仅禁止配置（见上文铁律），禁止拿它建主模型降级链；允许的只有 `auxiliary.<task>.fallback_chain`
 - `model.base_url` — 自定义 API 地址
 - `agent.max_turns` — 最大轮数
 - `terminal.timeout` — 终端命令超时秒数
