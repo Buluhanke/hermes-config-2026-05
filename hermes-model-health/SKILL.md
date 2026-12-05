@@ -1,7 +1,7 @@
 ---
 name: hermes-model-health
 description: "模型诊断、目录刷新与免费模型对比（零绑定）。Use when 模型报错/刷新模型/对比哪个更强。"
-version: 2.2.0
+version: 2.3.0
 author: Hermes Agent
 license: MIT
 platforms: [macos, linux]
@@ -20,6 +20,9 @@ triggers:
   - 哪个模型更聪明
   - 对比模型
   - 免费模型对比
+  - 哪些模型免费
+  - 测试模型可用性
+  - 探测模型
 ---
 
 # Hermes 模型不可用诊断（零绑定版）
@@ -72,7 +75,7 @@ PY
 
 免费池天天变：旧的 `hy3:free`/`solar-pro4:free` 会下线，新 `:free` 持续上架。**不要据记忆中的清单断言「免费档全结束」**。
 
-配方：从 `.env` 读 key（不打印）→ GET `https://inference-api.nousresearch.com/v1/models` 取 `data[].id` 过滤 `:free` → 逐个 POST `/v1/chat/completions` → 记录 HTTP 状态/耗时/回答文本；OpenRouter 同理走 `https://openrouter.ai/api/v1/credits` 与 chat 端点。
+配方：先按 4c 确认免费池（Portal 网页为准，API 的 `?free=true` 会被忽略、id 里也没有 `:free` 后缀，照着过滤会得到空列表）→ 逐个 POST `/v1/chat/completions`（或走 Hermes 网关 `127.0.0.1:8642` + `API_SERVER_KEY`）→ 记录 HTTP 状态/耗时/回答文本；OpenRouter 同理走 `https://openrouter.ai/api/v1/credits` 与 chat 端点。
 
 **探针铁律（防误判）**：reasoning 模型 `max_tokens` 太小时 token 全花在思考上，`message.content=null`、正文在 `reasoning_content`/`reasoning_details`——按「content 空=失败」会把可用模型误判失效。探针 `max_tokens>=1024`（200/256 对带思维链的模型仍会被耗尽），空 content 要重试一次；或判 `content`/`reasoning_content` 任一非空即成功。HTTP 200 却解析出 `NoneType` 时先打印原始响应体再下结论。
 
@@ -116,6 +119,21 @@ print(len(models)); print('\n'.join(models))
 
 可复用脚本：`scripts/nous_model_benchmark.py`（模型列表在文件顶部改）。
 
+## 4c. Nous 免费池的真实形状（别照抄 4 节的 `:free` 过滤）
+
+三条实测事实，按顺序想清楚再打：
+
+1. **API 拿不到免费清单。** `GET /v1/models?free=true` 的查询参数被忽略，照样回全部 412 条；`data[].id` 里**没有**任何 `:free` 后缀（`upstage/solar-mini-4-5` 才是真 id）。所以「过滤 `id.endswith(':free')`」会得到空列表——这是假阴性来源，别把它当成「全都下线」.
+2. **`:free` 是请求侧后缀，不是目录字段。** 免费 slug = 某个 base id + `:free`，但不是每个 base 都能用：`tencent/hy3:free` → 404 "This model's free period has ended"。所以要逐个试，别假设整族免费.
+3. **权威来源是 Portal 网页 `https://portal.nousresearch.com/models` 的 "Free Models" 区**（实测 2 张卡：`stepfun/step-3.7-flash:free`、`upstage/solar-mini-4-5:free`），页面渲染、API 列表不含。抓页面里 `provider/model:free` 形式的 id，比猜 base id 可靠.
+
+探测与判读：
+
+- 用 Hermes 网关 `POST http://127.0.0.1:8642/v1/chat/completions`（Bearer `API_SERVER_KEY`），`max_tokens>=1024`、`temperature: 0`，`choices[0].message.content` 或 `reasoning_content` 任一非空即成功（reasoning 模型可能 content 为空）.
+- 直连 `inference-api.nousresearch.com` 配 `NOUS_API_KEY` 打免费 slug 会返回 400 `missing user tag`（缺账户免费档标签）——凭据问题不是模型问题.
+- 429 分两类看：`fair-share rate limit` + `retry_after`（数千秒）= 排队，等或换模型，不是坏模型；响应里 `alternates` 每次可能不同，常是**其他**免费 slug，可顺手测.
+- 别用 `hermes chat -q` 做单模型探测：429 会触发 600s 退避 ×3，进程静默 30 分钟看起来挂死；用 curl/urllib 直探并设短超时（20–30s）.
+
 ## 5. 常见错误码
 
 | 错误 | 含义 | 处理（只报告，不自动改） |
@@ -123,7 +141,7 @@ print(len(models)); print('\n'.join(models))
 | `HTTP 402` | 余额不足 | 报告，建议用户换 `:free` slug 或充值 |
 | `404 unavailable for free` | OpenRouter `:free` slug 下线 | 报告同名付费 slug 供用户手动切 |
 | `404 requires credits` | Nous 付费档无余额 | 实时拉免费池给候选，勿据旧清单判定 |
-| `400 missing tags` | Nous 免费 slug 需特殊参数 | 换其他 slug，不硬凑参数 |
+| `400 missing user tag` | 免费 slug 缺账户免费档标签：用 `NOUS_API_KEY` 直连 `inference-api` 打 `:free` 模型会这样（实测 `upstage/solar-mini-4-5:free`），不是参数问题——塞 `tags` 字段照样报同错 | 走 Hermes 网关 `127.0.0.1:8642`（`API_SERVER_KEY`）打，网关用带标签的 OAuth token |
 | `SSL CERTIFICATE_VERIFY_FAILED` | 系统 CA 缺失/代理证书链 | urllib 显式传 `context=ssl.create_default_context(cafile=certifi.where())`；不必换 Python |
 | `403 Forbidden` | key 过期/权限 | 报告需更新 key |
 | `Connection refused` | provider/OmniRoute 挂了 | 报告并等恢复；`curl --max-time 3 http://localhost:20128/health` 查 OmniRoute |
@@ -138,3 +156,4 @@ print(len(models)); print('\n'.join(models))
 - v2.0.0（2026-11-26）：整篇重写为零绑定诊断版，删除所有自动切换/守护进程指令，保留并强化实时探测、探针防误判、遮罩 key 检测；`references/health-monitoring.md` 同步降级为废弃架构说明。
 - v2.1.0：新增 4a 节——刷新/列出 provider 完整模型目录的正确 API 路径，明确 Nous 目录不落通用缓存、别用交互式 `hermes model --refresh`。
 - v2.2.0：新增 4b 节——多个候选模型「谁更聪明」的轻量实时 A/B 流程与判分器铁律；修正 reasoning 探针 max_tokens 阈值（200→1024）与 SSL 修复方式（certifi CA 而非换 Python）。
+- v2.3.0：新增 4c 节——Nous 免费池的真实形状（`?free=true` 被忽略、id 无 `:free` 后缀、清单取 Portal 网页、`:free` 为请求侧后缀且单个模型可能已过期）；更正 400 错误码含义（`missing user tag` 是凭据缺免费档标签，不是参数问题）；4 节探测改为先确认免费池。
