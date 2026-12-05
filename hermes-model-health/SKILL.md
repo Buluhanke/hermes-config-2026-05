@@ -40,6 +40,8 @@ triggers:
 
 清空命令是交互式的：`printf 'y\n' | hermes fallback clear`，之后必须 `hermes fallback list` 与 `hermes config get fallback_providers` 复验为空。**本技能绝不重建 fallback 链、不启动守护进程、不逐个 cron 改模型。**模型失效只产出「候选可用 slug + 证据」，由用户手动切主链。
 
+**例外（2026-12-05 用户显式指令）**：用户完成免费池实测后明确要求「固定 stealth/tinsel-alpha」，已执行 `hermes config set model.default=stealth/tinsel-alpha` + `model.provider=nous`。这是用户本人指定的交互默认模型，**不要擅自改回其它免费模型**，需更换先确认。此例外只限 `model.default`，不等于恢复 fallback 自动轮替、也不等于给 cron pin 模型。
+
 ## 1. 诊断顺序（按速度）
 
 ```
