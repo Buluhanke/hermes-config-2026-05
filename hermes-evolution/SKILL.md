@@ -292,6 +292,24 @@ Layer 3: browser_exec
 - **新知识要点**：WebMCP 1.3–2% 站点有信号、仅 1.3% 生效（Tranco 1650 站点/32 万页扫描）；Agent Readiness 中位 36/100、92.9% 评 D/F 级；OSWorld-Verified 90.2%（Intelligence-Indeed Agent）、86%（Claude Fable 5）、86.1%（Qwen3.8 Max）；OSWorld 2.0 v2.1 二进制 44.33%（Opus 5 max）、v2.0 同模型 31.43→44.33（无模型变化）；A-EVO 单种 Claude Opus-4.6 闭环进化、+3.3〜+15.2pp；VERSE 无执行验证则自进化无增益；Exo 运行成本 -12〜53%；RSI-Env Open-General GPQA Diamond 65.2→73.2%。
 - **提交**：本序章已固化进 SKILL.md，技能大本营 `git add + commit`。
 
+## 2026-12-05 23:00 自学增量（cron 双方向实测：落库 8 条 + 断根复核持续有效）
+
+> 前置自检：`fallback_providers: []` 且无 `fallback_model`（零绑定铁律符合）；Gateway launchd `state=running`、日志 23:00:29 vs 当前 23:00:30（活）。改库前备份 `memory_store.db.bak-20261205-2300`。注：12-02/12-04 两轮因 HTTP 429（model fair-share/quota）失败，本轮为补跑累积窗口（12-01 上轮 fact 1541–1548 之后）。
+
+**方向二 · 冗余审计 + 断根复核（本轮零垃圾）**：审计 356 skill、结晶垃圾 0、无描述 0、`without_keywords` 0、埋藏事实 0；6 组重复仍全是 ui-ux-pro-max 双目录（保留）。复核 `b_paper()` 断根持续有效：端到端跑两次 facts **570→570→570**（delta 0），产物落 `~/.hermes/knowledge/arxiv/2026-12-05.md`（8 篇），不写 fact_store；`INSERT INTO facts` 仅 `proactive_learn.py:231` 一处合法。另注 fact 1550（22:03 零绑定巡检任务落库）已在库内，cron 429 属模型侧瞬态、禁止加 fallback/pin 模型是对的。
+
+**方向一 · 新知识（8 条全过 fact_gate，score 71、带 DB probe max_similarity ≤0.127，无近重复）**：SQLite 直连落库 **fact_id 1551–1558，库 570→578**，integer ID、`keywords:` 前缀齐全。要点：
+- **Hermes v0.23.6（12-01，commit a6d60eda2aa6，~586 PRs / 2533 commits / 4998 files）**：Feishu/QQ/DingTalk/Weixin 移出 core 改 plugin、ByteRover/RetainDB 移除；12-04 canary MCP auto 切 SDK v2 discover-first。完整 notes 待 v0.24.0。
+- **Waiting for Gödel（2612.06167）**：editor-swap（5 模型×3 bench）显示 evolved editor 不 consistently 产出更好 edit、但每 edit 更省 token；prompt 加 `eval_path` 一句即大幅缩小 Hyperagents gap → **L3 指向 eval history 的价值 > 让 editor 自我重写**。
+- **Skill uptake audit（2612.01715）**：87 任务 pass 32.2%→42.0%，但仅 44.5% inspect、43.4% read SKILL.md、9.2% 执行代码；一句 read 指令 +18.4pp → skill 加载必须强制 discovery→read→execute→verifier 追踪。
+- **SpatialDarwin（2612.04338）**：MMSI-Bench 63.43→69.29（+5.86pp）、逼近 expert 70.6%、token/题省 12×+、zero-shot 迁 5 bench/5 policy → 结构进化（工具+代码）可迁移，再证只改 prompt 是死路。
+- **browser-use 1.0.9/1.0.11**：1.0.9 同分 76.1 vs 76.0、成本 $0.208 vs $0.434 减半；1.0.11 harness 0.1.14 captcha 进 CLI/MCP、`--mcp` 即 browser_exec。
+- **WebMCP（12-03 确认）**：OT 延至 2027-03-30（162）、Chrome 160 `waitForToolsUntil` 10s、`Tool.source` 取代 `window`（Stable 2027-01-05 移除回退）；blink-dev 称 hoped I2S within extension，但 Status 仍 Proposed 无 ship 里程碑，未到替代 CDP 时点。与 1370/1445/1482/1513/1538 互补、均保留不 supersede。
+- **ReBranch（2612.01870）**：失败转 revision task，Qwen3-4B direct 78.1%→+1 revision 88.3%，超 GRPO +1.7/+8.7pp → 回溯改一步 > 从头重跑。
+- **VideoCoEvo（2612.01732）**：solver 与 diagnostic 协同进化，80.28%（+3.80pp over initial），diagnostic 进化使 regression 相对降 21.7% → 诊断策略必须随 harness 一起进化。
+
+**本轮落地/未落地**：双方向均走完。已落地：8 条落库 + SKILL.md 固化 + b_paper 复核。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker，`docker: command not found` 实测）。
+
 ## 版本迁移与技术增量（指针）
 
 - Hermes v0.23.0 起旧 `browser_*` 工具全删、只剩 `browser_exec`；盘点迁移清单与 WebMCP / UI-Venus / ARISE / Anchor / MetaAct 等 2026-11 研究结论见 `references/browser-agent-research-2026.md`。写自动化 skill 时勿再引用旧工具名。
