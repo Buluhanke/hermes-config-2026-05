@@ -310,6 +310,23 @@ Layer 3: browser_exec
 
 **本轮落地/未落地**：双方向均走完。已落地：8 条落库 + SKILL.md 固化 + b_paper 复核。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker，`docker: command not found` 实测）。
 
+## 2026-12-06 23:00 自学增量（cron 双方向实测：落库 7 条 + tags 修复 2 条）
+
+> 前置自检：`fallback_providers: []` 且无 `fallback_model`（零绑定铁律符合）；Gateway launchd `state=running` PID 65584、日志 23:00:23 vs 当前 23:00:38（活）。改库前备份 `memory_store.db.bak-20261206-2300`。注：本轮 1562 已记 Hermes canary 20261205 与 stable v0.23.6 最新不升级，故本轮不再重复记 Hermes 版本条。
+
+**方向二 · 冗余审计 + tags 修复（本轮抓到回弹 2 条）**：审计初查 356 skill、结晶垃圾 0、无描述 0、`without_keywords`=**2**、埋藏事实 0。溯源：1562/1563 是今日其他 cron 任务直插的裸 tags（非 `b_paper` 黑手）→ 补 `keywords: ... | orig_tags: ...` 前缀后归零。复核 `b_paper()` 断根持续有效：端到端跑两次 facts **583→583→583**（delta 0），产物落 `~/.hermes/knowledge/arxiv/2026-12-06.md`（8 篇），不写 fact_store。教训：`without_keywords` 回弹要先看是哪个 fact_id 的 tags 无前缀、谁写的，再决定补标签还是断根生成器；本轮属个例直插、补齐即可。
+
+**方向一 · 新知识（7 条全过 fact_gate，score 71、带 DB probe max_similarity ≤0.116，无近重复）**：SQLite 直连落库 **fact_id 1564–1570，库 583→590**，integer ID、`keywords:` 前缀齐全、FTS 实测可召回（`2611.29290` →1566）。要点：
+- **Skill∞（2610.35434）**：meta-skill 可编辑 + 用同一程序优化 meta-skill 本身，83 个 SkillsBench 任务 pass 60.7%，超 human-curated 56.4% 与 SkillEvolver 54.5%，关掉自改进降到 55.9%（math +24.0 / media +22.2 / SWE +11.4）；自改进写进的关键规则是更严证据标准——rollout 必须在目标 failure 上有真实进展才算 fix。→ L3/L4：优化程序本身要可编辑，晋升门看 rollout 证据。
+- **EvoSkill v2（2610.25931）**：stateful evolver 按 epoch 全接受（不按噪声分数选优）、每训练任务多次尝试，held-out 超 SkillOpt/SkillBoost 较强者 +7.7pp（SpreadsheetBench v2）/+5.4pp（τ3-bench banking），Haiku 5.5 自进化 +21.5pp。→ 与 gated selection 互补：分数噪声大时全接受+多尝试可能更划算，但要配回归探针。
+- **Intervention Repair（2611.29290，12-02）**：9 bench×4 model×4 skill×4 harness×3 budget、约 0.72M trajectories。自进化 skill 四短板：5/7 bench 不胜数行 human skill（human 中位 +4% tokens vs evolved 2603-word skill +195%）；学 shortcut（LiveMath 子集 11.2%→71.5% 但其余 52.7%→43.7%）；跨模型过拟合（Hotpot GPT-5.6-sol 无 skill 62.0 vs Qwen3.5-9B 训的 SkillOpt skill 13.6）；补不了缺失事实（SimpleQA）。→ **L3 新增铁律：skill 晋升必须跨模型验证 + 长度成本门，短规则优先。**
+- **browser-use 1.0.12rc1（12-06，PR #6627，RC 未发布）**：pin harness 0.1.16——telemetry 只发 sizes/timings/helper 名/error class（修 1.0.11 的脚本正文泄漏）；修 Bedrock strict-tools（OpenRouter amazon/* 被 400）；Cloud 每 tab 独立 window。本地 `tests/ci -m "not chrome"` 998 passed。引用标 RC，1.0.11 仍默认版。
+- **OSWorld-Verified 双榜（12-06 读）**：verified-only 榜（361 tasks）Intelligence-Indeed Agent 90.19% 居首、claude-fable-5 85.96%；lab-reported 模型榜 Qwen3.8 Max 86.1%（Evidence C）。两榜不可混比，引用必标 verified/lab-reported + 任务集 + step cap。
+- **WebArena-Verified（ServiceNow）**：812 audited tasks、deterministic evaluator（去 LLM judge）、258 Hard subset；Muse Spark 1.1 69.0% 居首（lab-reported 无独立复现），与原 WebArena 是两个协议不可直接比。
+- **WebMCP（12-06 复核无变化）**：Draft CG Report 仍 11-29 版，Chrome OT 149–162 至 2027-03-30 Proposed 无 ship 里程碑，Gemini in Chrome stable 不支持，ChatGPT desktop 为唯一规模化调用方，未到替代 CDP 时点。
+
+**本轮落地/未落地**：双方向均走完。已落地：2 条 tags 修复 + 7 条新知识落库 + SKILL.md 固化 + b_paper 断根复核。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker，12-05 实测 `command not found`，本轮未重装）。
+
 ## 版本迁移与技术增量（指针）
 
 - Hermes v0.23.0 起旧 `browser_*` 工具全删、只剩 `browser_exec`；盘点迁移清单与 WebMCP / UI-Venus / ARISE / Anchor / MetaAct 等 2026-11 研究结论见 `references/browser-agent-research-2026.md`。写自动化 skill 时勿再引用旧工具名。
