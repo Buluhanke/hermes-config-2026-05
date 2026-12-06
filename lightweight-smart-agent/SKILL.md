@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.5
+version: 1.1.6
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
