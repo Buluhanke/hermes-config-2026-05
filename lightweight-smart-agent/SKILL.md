@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.6
+version: 1.1.7
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -236,4 +236,5 @@ fact_store add:
 - v1.1.3 (2026-11-26): 检查清单加第 8 条「技能层残留违规指令审计」——配置零绑定巡检过后，还要 grep 技能库里仍在教旧做法的 SKILL.md；本次据此重写 hermes-model-health v2.0.0。
 - v1.1.4 (2026-11-28): 修正 frontmatter 版本号（历史已记到 v1.1.3 但 frontmatter 停在 1.1.2）；知识源加 Skills over MCP 规范 + Hermes PR #160962 跟踪入口。本次夜间进化走 fact_gate（两条 score 71、sim 0.0）直连 SQLite 落库 fact 1507/1508，库 543→545，FTS 命中验证。
 - v1.1.5 (2026-12-05): 本机 stable v0.23.6 (a6d60eda2aa6) 已是最新、网关 8642 健康、零绑定巡检全链干净（fallback list 空、`fallback_providers: []`、无自动切换进程脚本、moa preset/top-level 均 `enabled: false`）；cron 多个 agent 任务 HTTP 429（模型侧瞬态，按第 4 条不加 fallback/pin）。上游仅 canary.20261204（MCP SDK v2 discover-first、fail-closed policy.py、hermes mcp CLI 简化为 6 verbs、`/reload mcp` diff-reconcile），属 canary 不升级，等 v0.24.0 正式说明版再评估（第 7 条）。PR #160962（Skills over MCP）仍 open（更新于 2026-11-28），无新变化。技能层审计第 8 条续扫：`hermes-config-tricks` 第 396 行把 `model.fallback_chain` 列为普通「降级链列表」与同文铁律矛盾，已改为禁用项标注。第 5 条：skills check 仅 keras `update_available`（源失效保留本地版，不 `--force`）、yuanbao/honcho `unavailable`，均跳过不变。
+- v1.1.7 (2026-12-07): 本机 stable v0.23.6 (a6d60eda2aa6) 仍最新、网关 8642 健康、零绑定巡检全链干净（fallback list 空、`fallback_providers: []`、无自动切换进程脚本、moa preset/top-level 均 `enabled: false`、12 个 cron 无 pinned、新近 ⚠ 全为带 `recovered since` 的历史 HTTP 429）；技能层 grep 复扫命中全为禁用/审计语境。第 1 条新增网络注意：`hermes update --check` 的 `git ls-remote` 60s 超时（「Could not resolve the stable source release」）属网络瞬态，不代表有新版，别据此升级或重试刷屏。上游 canary 已滚动到 canary.20261207T065737Z-v0.23.6（12-06 的 20261206 版之后再滚一日，续 MCP transport/auth/reconcile 拆分），仍属 canary 不升级，等 v0.24.0 正式说明版（第 7 条）。PR #160962（Skills over MCP）仍 open、更新停在 2026-11-28，无变化；规格侧新动态：SEP-2640 已标 Final（扩展规范仍 Beta）、n8n 已上 Skills over MCP 预览支持——本机仍无 advertises skills extension 的 MCP server，只跟踪不安装。第 5 条：skills check 仍为 keras + `i-have-adhd` 两个 `update_available`（非必需、可能本地改过，一律跳过不 `--force`），yuanbao/honcho 仍 `unavailable`，与 12-06 无变化。
 - v1.1.6 (2026-12-06): 本机 stable v0.23.6 仍最新、网关 8642 健康、零绑定巡检全链干净（同 v1.1.5 口径，含第 8 条 grep 复扫：命中全为禁用/审计语境，无违规教学）。上游 canary 已滚动到 canary.20261205T064525Z-v0.23.6（12-04 版基础上继续 MCP transport/auth/reconcile 拆分），仍属 canary 不升级，等 v0.24.0 正式说明版（第 7 条）。PR #160962（Skills over MCP）仍 open、更新停在 2026-11-28，无变化；新增社区替代实现 idosal/AgentPolyfill `mcp-skills` 插件（客户端实现 Skills over MCP、需 v0.23.4+ 与 Node 20、只连显式命名 server）— 本机暂无 advertises skills extension 的 MCP server，装了无用武之地，只跟踪不安装。第 5 条新增：skills check 现为 keras + `i-have-adhd` 两个 `update_available`（i-have-adhd 为本轮新出现），非必需、可能本地改过，一律跳过不 `--force`；yuanbao/honcho 仍 `unavailable`。
