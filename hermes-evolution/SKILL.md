@@ -327,6 +327,24 @@ Layer 3: browser_exec
 
 **本轮落地/未落地**：双方向均走完。已落地：2 条 tags 修复 + 7 条新知识落库 + SKILL.md 固化 + b_paper 断根复核。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker，12-05 实测 `command not found`，本轮未重装）。
 
+## 2026-12-07 23:00 自学增量（cron 双方向实测：落库 8 条 + 冗余归零）
+
+> 前置自检：`fallback_providers: []` 且无 `fallback_model`（零绑定铁律符合）；Gateway launchd `state=running` PID 65584、日志 23:00:21 vs 当前 23:00:39（活）。改库前备份 `memory_store.db.bak-20261207-2300`。注：1571/1572 已由今日 22:05 其他 cron 记 Hermes stable v0.23.6 最新 + 零绑定巡检，本轮不重复记 Hermes 版本条。
+
+**方向二 · 冗余审计（本轮零垃圾）**：审计 356 skill、结晶垃圾 0、无描述 0、`without_keywords` 0、埋藏事实 0；6 组重复仍全是 ui-ux-pro-max 双目录（保留）。复核 `b_paper()` 断根持续有效：端到端跑两次 facts **592→592→592**（delta 0），产物落 `~/.hermes/knowledge/arxiv/2026-12-07.md`（8 篇），不写 fact_store。
+
+**方向一 · 新知识（8 条全过 fact_gate，score 71、带 DB probe max_similarity ≤0.077，无近重复）**：SQLite 直连落库 **fact_id 1573–1580，库 592→600**，integer ID、`keywords:` 前缀齐全、FTS 实测可召回（`07455`→1573、`Shopify`→1578）。要点：
+- **S-Code Verified Experience（2612.07455）**：verified repairs 蒸馏为短 Experiences，须 failing check 转 pass + approval 才准入；published Skill 须 2 名非 publisher evaluator 达标才触达他人。recurring 任务 24/48-call 预算 +10.6/+12.0pp（Holm p=0.033/0.025）、calls/pass -22~23%；迁移随距离衰减（near +8.3pp / adjacent +2.8pp / broad -0.7pp vs summary）。→ L3 跨 agent 共享须非发布者 evaluator 门，不能 publisher 自报。
+- **CoEvo-RSI（2612.06756v1）**：model-harness 协同进化按 null-corrected counterpart effect + failure attribution 计分；40 轮等 rollout 后均分 50.1 vs HELIX-A 45.6 vs human 35.0，约 round 18 反超；末轮 TB2 44.6/SWE-Pro 56.0/GAIA 43.5/SearchQA 56.3，drawdown 0.0–0.2 vs Self-Harness -7.2/-9.3。→ 长程进化看 retention/drawdown，慢启动可接受。
+- **NovaHarness（2612.07186，12-04）**：高方差（同任务 SD 10 分、同分 token 差 9.24×）下用 high/low 对照证据链诊断 + randomized on/off pool 联合评估 K 候选 O(K)→O(1)，8 改动省 62.2% 时间；超 Self-Harness 13.4% 均值、胜手工 Finance Agent v2。→ 方差大时联合随机准入优于逐条打分。
+- **NoteTaker（2612.06319，12-03）**：训练 notebook 更新策略（SFT+短流 RL），causal accumulated reward（后继任务真实收益）优于 trajectory/next-task reward；40 任务流 AppWorld/ALFWorld/MiniGrid（Qwen3.5-9B solver）held-out 33.6→53.8，迁移 held-out tools/envs/他模型/长流。→ 默认模型只记任务细节，记忆更新策略本身须用延迟下游收益评估。
+- **MOV-Evol（2612.01258）**：procedural memory 三件套 Maturation/Orchestration/Valuation（按 exact version 离线估值、冗余正证据打折、harm 单独追踪）；ALFWorld 134 unseen GLM-5.3 130/134、Qwen3.8 用冻结 GLM bank 123/134 vs No Memory 101/134，但仅 No-Memory 对比过校正、Maturation vs one-pass p=0.0625 不显著。→ 版本化 procedure + 来源可追溯，引用须标显著性边界。
+- **Shopify WebMCP（Chrome blog 12-02）**：全量 Shopify 店面 + Checkout WebMCP 落地（第三方 OT token 走 cdn.shopify.com）；checkout bench 2.7× 快、-58% 成本、60/60 vs 56/60；`add_to_cart` 演进为 full-state `create_cart`/`update_cart`。仍 OT、指向 early-2027 stabilized subset，非通用 CDP 替代，但电商覆盖是拐点。与 1370/1445/1482/1513/1538/1570 互补不 supersede。
+- **browser-use 稳定版复核（12-07）**：1.0.11（12-02，harness 0.1.14 captcha 进 CLI/MCP、`--mcp` 即 browser_exec）仍最新稳定版，1.0.10 未上 PyPI 已并入 1.0.11；1.0.12rc1（#6627，12-06）仍 draft 未发布，harness 0.1.16 上 PyPI 前 CI 红。引用须标 RC 状态。
+- **WebArena-Verified Almanac 12 月复读**：812 任务榜仍只有 lab 自报、无独立复现；最新 Sage S2.1 Flash 67.6%（11-23），次于 Muse Spark 1.1 69.0%，GPT-5.4 67.3%、Qwen3.8 Max 66.8%。与 1569 互补。
+
+**本轮落地/未落地**：双方向均走完。已落地：8 条新知识落库 + SKILL.md 固化 + b_paper 断根复核。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
+
 ## 版本迁移与技术增量（指针）
 
 - Hermes v0.23.0 起旧 `browser_*` 工具全删、只剩 `browser_exec`；盘点迁移清单与 WebMCP / UI-Venus / ARISE / Anchor / MetaAct 等 2026-11 研究结论见 `references/browser-agent-research-2026.md`。写自动化 skill 时勿再引用旧工具名。
