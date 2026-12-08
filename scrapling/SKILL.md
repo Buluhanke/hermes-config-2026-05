@@ -1,7 +1,7 @@
 ---
 name: scrapling
 description: "Scrapling爬虫 网页转干净Markdown隐身浏览器。Use when 抓网页转Markdown或反爬站点"
-version: 1.1.0
+version: 1.2.0
 author: FEUAZUR
 license: MIT
 platforms:
@@ -28,9 +28,7 @@ prerequisites:
   commands:
   - scrapling
   - python
-  note: 'Scrapling is actively maintained (last commit Jul 2026). Do NOT assume it
-    is superseded by Crawl4AI — they serve different niches: Scrapling = adaptive
-    fetch + spider + Scrapy bridge; Crawl4AI = LLM-oriented Markdown extraction.'
+  note: 'Verified 2026-12: upstream 108k stars, actively maintained. Local install: scrapling 0.4.7 (system Python 3.14, CLI on PATH, `scrapling extract get` smoke-tested). The `scrapling-mcp` shortcut needs >=0.4.13; on 0.4.7 run `scrapling mcp`. Do NOT assume it is superseded by Crawl4AI — Scrapling = adaptive fetch + spider + MCP server; Crawl4AI = LLM-oriented Markdown extraction.'
 triggers:
 - Use when scrapling
 trigger_type: general
@@ -38,7 +36,7 @@ trigger_type: general
 
 # Scrapling
 
-[Scrapling](https://github.com/D4Vinci/Scrapling) is a web scraping framework with anti-bot bypass, stealth browser automation, and a spider framework. It provides four fetching strategies (HTTP, dynamic JS, stealth/Cloudflare, Scrapy bridge) and a full CLI. Actively maintained as of July 2026 (68k stars, 1,500+ commits).
+[Scrapling](https://github.com/D4Vinci/Scrapling) is a web scraping framework with anti-bot bypass, stealth browser automation, and a spider framework. It provides four fetching strategies (HTTP, dynamic JS, stealth/Cloudflare, Scrapy bridge), a full CLI, a 17-tool MCP server for AI agents, and an official Agent Skill. Verified Dec 2026: 108k stars on GitHub, actively maintained.
 
 **This skill is for educational and research purposes only.** Users must comply with local/international data scraping laws and respect website Terms of Service.
 
@@ -50,8 +48,20 @@ trigger_type: general
 - Crawling multiple pages with a spider
 - Bridging Scrapy projects with Scrapling's adaptive fetchers
 - When the built-in `web_extract` tool does not return the data you need
+- An AI agent needs MCP tools: persistent browser session, screenshots, network history, saved login state
+- TLS-fingerprint blocking on static pages — `Fetcher` with `impersonate='chrome'` passes with no browser launch
+- Multi-page crawl with pause/resume, sitemap-driven discovery, or ready-made spider templates
+- The API calls behind the page matter more than the rendered content — capture them (`record_requests`)
 
 > **vs Crawl4AI**: Crawl4AI excels at LLM-oriented Markdown extraction. Scrapling excels at adaptive multi-strategy fetching, spider crawling, and Scrapy integration. Use both — they are complementary, not substitutes.
+
+## Hermes Routing Ladder (run top-down, stop at first rung that returns data)
+
+1. **L0 ordinary pages:** `web_extract` / defuddle. Done when Markdown contains the target content.
+2. **L1 static but blocked:** `Fetcher` / `scrapling extract get --impersonate 'chrome'` — TLS impersonation, no browser process. Done when HTTP 200 and the CSS selector matches non-empty.
+3. **L2 JS-rendered:** `scrapling extract fetch` / `DynamicFetcher` with `wait_selector` + `network_idle`. Browser-backed — in Hermes this rung goes through `cdp_url` to an already-running resident browser, never a freshly launched headless instance (user iron law; the 1688 exception reuses the resident 9333 instance). Close every tab/session opened.
+4. **L3 anti-bot:** `StealthyFetcher.solve_cloudflare=True` or the MCP stealth tools, same `cdp_url` gate as L2. Expect +5–15s per page.
+5. **Login-state work** (orders, chat, dashboards): stay on the resident-browser CDP route, not Scrapling — a fresh Scrapling browser has no login state.
 
 ## Installation
 
@@ -84,6 +94,7 @@ docker pull d4vinci/scrapling
 | Dynamic | `DynamicFetcher` / `DynamicSession` | JS-rendered content, SPAs |
 | Stealth | `StealthyFetcher` / `StealthySession` | Cloudflare, anti-bot protected sites |
 | Spider | `Spider` | Multi-page crawling with link following |
+| MCP server | `scrapling mcp` | AI agent calls fetch/session/screenshot/network tools directly |
 
 ## CLI Usage
 
@@ -110,6 +121,8 @@ scrapling extract fetch 'https://example.com' output.md \
   --network-idle
 ```
 
+`--ai-targeted` (on `get` and `fetch`): extract only main content and sanitize hidden elements for AI consumption — prefer it whenever the output feeds an LLM. `extract fetch` also accepts `--block-ads`, `--dns-over-https`, and `--real-chrome` (launch an installed Chrome instead of the bundled Chromium).
+
 ### Extract Cloudflare-Protected Page
 
 ```bash
@@ -133,6 +146,37 @@ The output format is determined by the file extension:
 - `.md` -- converted to Markdown
 - `.txt` -- plain text
 - `.json` / `.jsonl` -- JSON
+
+## MCP Server (for AI agents, incl. Hermes)
+
+Install the AI extra once: `pip install "scrapling[ai]"` then `scrapling install` for browser deps. Start stdio (default, local only):
+
+```bash
+scrapling mcp            # <=0.4.13 local install
+scrapling-mcp            # >=0.4.13 shortcut
+```
+
+Streamable HTTP needs auth — set `SCRAPLING_MCP_AUTH_TOKEN` in the env and never pair `--no-auth` with `--host 0.0.0.0` outside a trusted network:
+
+```bash
+scrapling mcp --http --port 8000   # token from SCRAPLING_MCP_AUTH_TOKEN
+```
+
+17 tools, grouped:
+
+- **One-shot:** `make_request` (HTTP any method + impersonation), `browser_fetch_once` (stealth JS render, closes its own browser)
+- **Sessions:** `browser_open` / `open_request_session` / `close_session` / `list_sessions` — always `close_session` when done
+- **Browser state:** `browser_save_state` / `browser_load_state` (`.json` files inside `SCRAPLING_STATE_DIR`; the env var is read once at import, set it before starting the server)
+- **Fetch/extract:** `browser_fetch`, `session_make_request`, `browser_extract` (snapshot/HTML/Markdown/text, `main_content_only` default cleans hidden prompt-injection content)
+- **Act/see:** `browser_actions` (fill/click/drag/dialogs/wait chained in one call), `browser_evaluate`, `browser_screenshot`, `browser_observe`
+- **Network history:** `browser_network_requests` / `browser_network_request` — inspect recorded API calls and bodies without re-fetching; read what you need before closing the session
+- Remote browsers: pass a `cdp_url` to `browser_open` to drive an already-running browser and keep its login state; `SCRAPLING_EXECUTABLE_PATH` points browser fetchers at a custom Chromium build
+
+Generic client config (use the full path from `which scrapling`):
+
+```json
+{"mcpServers": {"ScraplingServer": {"command": "scrapling", "args": ["mcp"]}}}
+```
 
 ## Python: HTTP Scraping
 
@@ -298,7 +342,7 @@ el.prev_sibling          # Previous sibling
 
 ## Python: Spider Framework
 
-For multi-page crawling with link following:
+For multi-page crawling with link following. Ready-made templates skip the boilerplate: `CrawlSpider` (rule-based link following), `SitemapSpider` (sitemap/robots.txt), `XMLFeedSpider`/`CSVFeedSpider` (feeds), `ShopifySpider` (one item per variant). `AutoThrottle` tunes per-domain delay from response speed and backs off on `Retry-After`; `robots_txt_obey=True` respects Disallow/Crawl-delay; development mode caches responses to disk for replay while iterating on `parse()`.
 
 ```python
 from scrapling.spiders import Spider, Request, Response
@@ -356,6 +400,21 @@ spider = QuotesSpider(crawldir="./crawl_checkpoint")
 spider.start()  # Ctrl+C to pause, re-run to resume from checkpoint
 ```
 
+## Background API Capture
+
+Find the JSON endpoints behind a rendered page without re-fetching: enable `record_requests=True` on a browser session, then search the saved responses:
+
+```python
+from scrapling.fetchers import StealthySession
+
+with StealthySession(headless=True, record_requests=True) as session:
+    session.fetch('https://example.com/app')
+    for req in session.network.search(limit=None):
+        print(req.url, req.status)
+```
+
+Completed requests only (4xx/5xx included, failed/unfinished omitted); only text content types (HTML/JSON/XML/JS) keep bodies. In Hermes, run this against the resident browser via `cdp_url`.
+
 ## Scrapy Integration (Bridge)
 
 Use Scrapling's adaptive fetchers inside Scrapy pipelines:
@@ -382,3 +441,7 @@ class ScraplingMiddleware:
 - **Resource usage**: StealthyFetcher runs a real browser -- limit concurrent usage
 - **Legal**: always check robots.txt and website ToS before scraping. This library is for educational and research purposes
 - **Python version**: requires Python 3.10+
+- **Local version skew**: this machine has 0.4.7 — `scrapling-mcp` shortcut and newest MCP tools need an upgrade (`pip install -U "scrapling[ai]"`); verify with `scrapling mcp --help` before assuming a tool exists
+- **MCP HTTP transport**: `--http` without `--auth-token`/`SCRAPLING_MCP_AUTH_TOKEN` refuses to start by design; `--no-auth` + `--host 0.0.0.0` exposes every tool to the network — keep stdio for local Hermes use
+- **Hermes browser gate**: browser-backed fetchers attach via `cdp_url` to a resident browser and close their tabs after use; the browser-free `Fetcher` rung needs no gate and is the default escalation
+- **Session leaks**: MCP/browser sessions hold real browser processes — close with `close_session` / context manager exit, every time

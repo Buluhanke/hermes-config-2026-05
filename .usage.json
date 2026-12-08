@@ -4015,14 +4015,14 @@
     "first_seen_at": null,
     "last_patched_at": "2026-11-29T08:59:51.788159+00:00",
     "last_reused_patch_generation": 15,
-    "last_used_at": "2026-11-29T09:38:47.580477+00:00",
-    "last_viewed_at": "2026-11-29T09:38:47.577694+00:00",
+    "last_used_at": "2026-12-08T15:43:34.889830+00:00",
+    "last_viewed_at": "2026-12-08T15:43:34.888337+00:00",
     "patch_count": 15,
     "patch_generation": 15,
     "pinned": false,
     "state": "active",
-    "use_count": 9,
-    "view_count": 9
+    "use_count": 11,
+    "view_count": 11
   },
   "ml-pipeline": {
     "archived_at": null,
@@ -4689,16 +4689,16 @@
     "archived_at": null,
     "created_at": "2026-07-22T13:22:28.981838+00:00",
     "created_by": "installed",
-    "last_patched_at": null,
-    "last_reused_patch_generation": 0,
-    "last_used_at": "2026-08-25T02:33:37.675529+00:00",
-    "last_viewed_at": "2026-08-25T02:33:37.663415+00:00",
-    "patch_count": 0,
-    "patch_generation": 0,
+    "last_patched_at": "2026-12-08T16:12:01.236831+00:00",
+    "last_reused_patch_generation": 11,
+    "last_used_at": "2026-12-08T16:12:18.868927+00:00",
+    "last_viewed_at": "2026-12-08T16:12:18.864878+00:00",
+    "patch_count": 11,
+    "patch_generation": 11,
     "pinned": false,
     "state": "active",
-    "use_count": 2,
-    "view_count": 2
+    "use_count": 4,
+    "view_count": 4
   },
   "sdlc-review": {
     "archived_at": null,
@@ -5093,14 +5093,14 @@
     "created_by": null,
     "last_patched_at": null,
     "last_reused_patch_generation": 0,
-    "last_used_at": "2026-12-07T02:00:19.175414+00:00",
-    "last_viewed_at": "2026-11-30T04:56:22.354279+00:00",
+    "last_used_at": "2026-12-08T15:33:52.096986+00:00",
+    "last_viewed_at": "2026-12-08T15:33:52.092905+00:00",
     "patch_count": 0,
     "patch_generation": 0,
     "pinned": false,
     "state": "active",
-    "use_count": 17,
-    "view_count": 7
+    "use_count": 18,
+    "view_count": 8
   },
   "web-search-enhanced": {
     "archived_at": null,
@@ -5175,6 +5175,22 @@
     "state": "active",
     "use_count": 4,
     "view_count": 4
+  },
+  "writing-great-skills": {
+    "archived_at": null,
+    "created_at": "2026-12-08T16:11:25.587455+00:00",
+    "created_by": null,
+    "first_seen_at": null,
+    "last_patched_at": null,
+    "last_reused_patch_generation": 0,
+    "last_used_at": "2026-12-08T16:11:25.591511+00:00",
+    "last_viewed_at": "2026-12-08T16:11:25.587463+00:00",
+    "patch_count": 0,
+    "patch_generation": 0,
+    "pinned": false,
+    "state": "active",
+    "use_count": 1,
+    "view_count": 1
   },
   "writing-skills": {
     "archived_at": null,
