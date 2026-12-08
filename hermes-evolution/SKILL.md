@@ -345,6 +345,24 @@ Layer 3: browser_exec
 
 **本轮落地/未落地**：双方向均走完。已落地：8 条新知识落库 + SKILL.md 固化 + b_paper 断根复核。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
 
+## 2026-12-08 23:00 自学增量（cron 双方向实测：落库 8 条 + 冗余归零）
+
+> 前置自检：`fallback_providers: []` 且无 `fallback_model`（零绑定铁律符合）；Gateway launchd `state=running` PID 85048、日志 23:00:48 vs 当前 23:00:50（活）。改库前备份 `memory_store.db.bak-20261208-2300`。注：`web_search` 本轮后端全挂（Exa/Keenable/Firecrawl SSL EOF/reset），改走 arXiv API + GitHub API + PyPI + web_extract 直连取证，下同。
+
+**方向二 · 冗余审计（本轮零垃圾）**：审计 357 skill、结晶垃圾 0、无描述 0、`without_keywords` 0、埋藏事实 0；6 组重复仍全是 ui-ux-pro-max 双目录（保留）。复核 `b_paper()` 断根持续有效：端到端跑两次 facts **603→603→603**（delta 0），产物落 `~/.hermes/knowledge/arxiv/2026-12-08.md`（8 篇），不写 fact_store；`INSERT INTO facts` 仅 `proactive_learn.py:231` 一处合法。另注 fact 1584/1585（今日 22:04 零绑定巡检 + Hermes v1.0.0 拉取记录）已在库内，本轮 Hermes 条与 1584 互补不 supersede。
+
+**方向一 · 新知识（8 条全过 fact_gate，score 71、带 DB probe max_similarity ≤0.074，无近重复）**：SQLite 直连落库 **fact_id 1586–1593，库 603→611**，integer ID、`keywords:` 前缀齐全、FTS 实测可召回（SkillContour→1588、2612.09027→1590、WebArena-Drift→1591、Olympus→1586）。要点：
+- **Hermes v1.0.0 Olympus（GitHub 2026-12-08T12:23:18Z）**：since v0.23.0 约 22,110 commits、~5,345 PRs（约半 plugin-catalog）、18,380 files、+1,562,000/−442,000 行、~3,340 issues closed、~2,300 contributors；Desktop/Webapp 默认、远端 agent 许可下操作本机、登录自启、免重启加 channel、crash 续 subagent、plugin catalog 2,900+。本机代码已拉 v1.0.0 但网关仍 0.23.6，待交互 restart 复验。
+- **browser-use PyPI 复核（校正口径）**：PyPI latest 仍 **1.0.9**（2026-11-26），GitHub tag 1.0.11（12-02）未登 PyPI latest；readme 明示 pin `==`、never `>=`。引用须分 GitHub tag vs PyPI latest 两口径（与 1579 互补）。
+- **SkillContour（2612.10097，12-06）**：自动 skill consolidation 会 misrepresent source patches 致下游退化；解法 = evidence 对齐（patches/instructions/behavior 渐进对比）+ reviewer 改组/重合成/replay 再 commit，14 人实验确认优于 text review。
+- **B-Skill（2612.09352，12-06）**：skill utility model-dependent，生成建模为 Bayesian updating（SFT prior + paired-execution posterior + RL），跨模型自适应——再证"一份 skill 通吃"是过拟合源头。
+- **Sentinel（2612.09027，12-05）**：load 时刻按 exact version 复扫才防得住扫描后变异；3,214 恶意/3,914 良性实测 rule scanner 仅检出 56.8%、纯文本 prompt-injection 仅 32.0%，LLM scanner 34.3%→56.0% 且误 block 6.8%→2.8%（~18s vs 5s）。→ 第三方 skill 安装应 load-time 复扫。
+- **WebArena-Drift/MemoryRepair（2612.11614，12-07）**：UI/workflow drift 后约 1/4 pre-drift memories stale、memory 增益下降；只重验被 failed executions implicated 的记忆并回源 re-explore，修复后优于未修复。→ 记忆系统要配 validation+repair，不只累积。
+- **ReAgent（2612.09394，12-06）**：仅 50 张真实图作 feedback，VLM agent 按 student failures 定向生成合成数据，student 可 match 2,000 张真实图（40×）训练效果。
+- **WebMCP（12-08 复读）**：Draft CG Report 今日更新（仍 CG Report、非 W3C 标准/轨道），无 ship 里程碑变化；通用站点覆盖仍极低，未到替代 CDP 时点。与 1370/1445/1482/1513/1538/1570/1578 互补不 supersede。
+
+**本轮落地/未落地**：双方向均走完。已落地：8 条新知识落库 + SKILL.md 固化 + b_paper 断根复核 + 直连取证绕 web_search 后端故障。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
+
 ## 版本迁移与技术增量（指针）
 
 - Hermes v0.23.0 起旧 `browser_*` 工具全删、只剩 `browser_exec`；盘点迁移清单与 WebMCP / UI-Venus / ARISE / Anchor / MetaAct 等 2026-11 研究结论见 `references/browser-agent-research-2026.md`。写自动化 skill 时勿再引用旧工具名。
