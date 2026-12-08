@@ -441,7 +441,7 @@ class ScraplingMiddleware:
 - **Resource usage**: StealthyFetcher runs a real browser -- limit concurrent usage
 - **Legal**: always check robots.txt and website ToS before scraping. This library is for educational and research purposes
 - **Python version**: requires Python 3.10+
-- **Local version skew**: this machine has 0.4.7 — `scrapling-mcp` shortcut and newest MCP tools need an upgrade (`pip install -U "scrapling[ai]"`); verify with `scrapling mcp --help` before assuming a tool exists
+- **Local MCP setup (verified 2026-12-09, working)**: root cause of the startup crash (`No module named 'mcp.server.fastmcp'`) was Hermes session `PYTHONPATH` pointing at the Hermes venv — its mcp 2.x shadowed this venv's mcp 1.x, and pip even skipped deps it thought were satisfied (`typing_extensions` missing). Working recipe: isolated venv `~/.scrapling-mcp-venv` (`pip install "scrapling[ai]" "mcp<2"` with `env -u PYTHONPATH`), launched via wrapper `~/.hermes/scripts/run-scrapling-mcp.sh` that unsets PYTHONPATH, registered with `hermes mcp add scrapling -- <wrapper>` (10 tools in 0.4.12). Never downgrade Hermes' own MCP env to suit Scrapling
 - **MCP HTTP transport**: `--http` without `--auth-token`/`SCRAPLING_MCP_AUTH_TOKEN` refuses to start by design; `--no-auth` + `--host 0.0.0.0` exposes every tool to the network — keep stdio for local Hermes use
 - **Hermes browser gate**: browser-backed fetchers attach via `cdp_url` to a resident browser and close their tabs after use; the browser-free `Fetcher` rung needs no gate and is the default escalation
 - **Session leaks**: MCP/browser sessions hold real browser processes — close with `close_session` / context manager exit, every time
