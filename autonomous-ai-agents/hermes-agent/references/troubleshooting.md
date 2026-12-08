@@ -72,6 +72,9 @@ hermes update --check
 - macOS has no `timeout` binary — wrapping the update in it exits 127 without running. Use the terminal tool's own timeout or a background job with notification.
 - `Preparing Node dependencies…` hanging is almost always a **stale `.cache/node-deps.lock`**, not a registry outage. Check the network first: `curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" -m 8 https://registry.npmjs.org/` — a 200 in ~1s means the network is fine and the lock is the culprit. The lock file is `{"token":…,"pid":…,"host":…}`; `node-deps.mjs` refreshes its mtime from a heartbeat worker (~1s), treats it stale after 30s, and a waiter gives up after 10 minutes. A SIGKILLed updater leaves the file behind, so each retry freezes until that cap — `--no-gateway-restart` does NOT bypass it.
 - A long-lived `npm exec @playwright/mcp@latest` process under the gateway is its normal MCP server, not the hung update. Don't kill it as a "fix".
+- An update that exits 0 after printing only the channel lines, writes no new `update_*.json` receipt in `~/.hermes/logs/update_receipts/`, and leaves the code unchanged usually died on a **stale `.git/hermes-update.lock`** from a previous run: read the pid in it, confirm with `ps -p <pid>` that the owner is dead, delete the lock, then re-run (recovery step 2 below).
+- A mid-update `Resolving Python dependencies failed` line (e.g. a timed-out PyPI simple-index fetch) followed by a retry `✓ Resolving…` is normal — the updater retries dependency resolution on its own. Judge the run by its final exit code in the log, not by the first failure line; redirect long updates to a log file (`… > ~/.hermes/logs/update.log 2>&1; echo EXIT=$? >> log`) and poll the log tail.
+- `--check` reporting `Channel read unavailable` for canary does not prove the channel is ahead or broken. Cross-check the GitHub releases API (`curl -s "https://api.github.com/repos/NousResearch/hermes-agent/releases?per_page=10"`) — if the newest prerelease tag equals the local canary tag from `git describe --tags`, the local canary build is already current.
 
 Recovery once the update PID is dead but state remains:
 1. Check `.cache/node-deps.lock` (and `.cache/node-deps.lock.guard`): if its `pid` is dead and no `node-deps.mjs` / `node-deps-heartbeat.mjs` process is running, delete both. This is the lock that freezes `Preparing Node dependencies…`.
@@ -90,19 +93,22 @@ hermes update --check --channel canary  # prints the selected release sha, or "U
 ```
 `--set-channel` takes the channel as its value (a bare `--set-channel` is a usage error), and the choice persists per install under `update.installs.<install-id>` in config.yaml. `--check` alone does not switch.
 
-Switch and verify:
+Switching is **two separate commands**: `--set-channel` is metadata-only — it persists the channel, prints the channel line plus a backup warning, and exits 0 without updating anything (no receipt, code unchanged). Follow it with a plain update run:
 ```bash
-hermes update --channel canary --set-channel canary --yes
+hermes update --set-channel canary --yes   # persists the channel only; exits without updating
+hermes update --yes                        # actually pulls and installs (add --no-gateway-restart when run from inside the gateway)
 hermes --version                        # version string and channel must show the new sha
 cd ~/.hermes/hermes-agent && git describe --tags && git status --porcelain
 ```
-Expect `+<n>.g<sha>` in the version string, `git describe` on the canary commit, clean tree. Detached HEAD is normal for a git install.
+Expect the new release tag in the version string, `git describe` on the new commit, clean tree. Detached HEAD is normal for a git install. The same two-step applies to rolling back to stable.
+
+Before switching canary → stable, verify the direction of travel: `git merge-base --is-ancestor HEAD <stable-tag>` — if the local canary commit is an ancestor of the stable tag, the switch is a forward upgrade in code terms, not a downgrade, whatever the generic "older stable release" warning says.
 
 The restart gate is the part that bites: the run ends with "Gateway restart still owed" and the fleet check showing the old commit. The agent's own process tree is inside the gateway, so `hermes gateway restart`, `launchctl kickstart`, and even `launchctl bootstrap` of a helper job are blocked ("cannot restart... from inside the gateway process"; the guard explicitly says not to work around it). Don't try to evade it — run `hermes gateway restart` from a terminal outside Hermes (the user's Terminal) or after this turn ends; the desktop reconnects.
 
 Verify the restart actually landed before calling the switch live: the gateway process start time must be newer than the switch, `hermes gateway status` must not say "pre-update code"/stale, and `hermes --version` must show the new commit. If it still reports stale, the restart did not happen.
 
-Rolling back: `hermes update --channel stable --set-channel stable --yes`. Canary can write forward-incompatible state (the CLI warns) — back up first if state matters.
+Rolling back: repeat the two-step switch above with `stable` (`--set-channel stable`, then a plain `hermes update --yes`). Canary can write forward-incompatible state (the CLI warns) — back up first if state matters.
 
 If the update dies in dependency resolution, don't assume network: `which git` must be the universal/arm64 build, because uv shells out to `git` to build git-sourced deps and an x86-only git shim on arm64 fails with `Bad CPU type`. See the PATH note under "Stuck or aborted `hermes update`" above.
 
