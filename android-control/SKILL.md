@@ -71,7 +71,7 @@ IP=$(ensure_wireless MRX_W29)
 scrcpy -S -s "$IP" --always-on-top --keyboard=uhid --window-title "MRX-W29" "$@" &
 ```
 
-选 1/选 2 都先 `ensure_wireless`（MI8 传 `MI_8`，平板传 `MRX_W29`），拿不到 IP 就用 `find_dev_usb` 回退 USB 序列号。改完用 `bash -n ~/scrcpy-phone` 验证语法，再在终端交互输入选项实测启动（后台起、看日志确认设备型号、测完 kill 掉窗口）。
+选 1 走 `ensure_wireless MI_8`，拿不到 IP 就用 `find_dev_usb` 回退 USB 序列号。平板选 2 走本地中继：先运行 `~/pad-wireless.sh`（起 `~/pad-adb-relay.py` 监听 127.0.0.1:15555、目标 IP 每次连接经 `adb mdns services` 自动解析），再用 `find_dev_ip MRX_W29` 拿到中继序列号 `127.0.0.1:15555` 启动——因为 adb 守护进程直连 LAN IP 在本机报 `No route to host`（见坑点 11），中继后两个 WiFi 及换网都可连。改完用 `bash -n ~/scrcpy-phone` 验证语法，再在终端交互输入选项实测启动（后台起、看日志确认设备型号、测完 kill 掉窗口）。中继脚本的技能内副本见 `scripts/pad_adb_relay.py` 与 `scripts/pad_wireless.sh`，装到 `~/` 下执行。
 
 > 注意：新设备首次都要 USB 连一次执行 `adb -s <id> tcpip 5555`；日常无需重开。
 
@@ -142,8 +142,12 @@ adb tcpip 5555
 # 拔掉 USB 线
 # 注意：tcpip 打印 "restarting in TCP mode port: 5555" ≠ 端口已监听。
 # 先用 nc -z -G 3 <IP> 5555 确认端口 OPEN，再 adb connect。
-# 端口已 OPEN 却报 "No route to host" 时不要反复盲 connect：
-# adb kill-server && adb start-server，再 connect 立即成功（实测）。
+# 端口已 OPEN 却报 "No route to host" 时先分层取证，别反复盲 connect、
+# 也别直接归因为路由器/AP 隔离：python 原始 ADB CNXN 握手能拿到设备
+# AUTH 回复 = 设备与网络路径正常；再用 tcpdump 抓 en0 看 adb connect
+# 时守护进程有没有发出 SYN——零发包 = 本机 adb 守护进程的 connect
+# 被本地网络层拦截（与路由器无关），解法是本地中继（见坑点 11）。
+# kill-server 只治 server 会话卡住这一种，试一次即可。
 adb connect 192.168.8.204:5555   # MI 8
 # adb connect <动态读到的IP>:5555  # 平板（见坑点 11）
 ```
@@ -261,7 +265,7 @@ device.screenshot()               # 截图
 
 回答这类问题按三层判据实测，不要先答应能做到：
 
-1. **`adb tcpip 5555` 不持久**。它只改运行时属性 `service.adb.tcp.port`，设备重启即丢：`adb shell getprop service.adb.tcp.port` 当下有值，重启后为空。
+1. **`adb tcpip 5555` 不持久**。它只改运行时属性 `service.adb.tcp.port`，设备重启即丢：`adb shell getprop service.adb.tcp.port` 当下有值，重启后为空；`persist.adb.tcp.port` 为空即无持久化后备。**换 WiFi 不一样**：不关 TCP 模式（`service.adb.tcp.port` 仍有值、设备 `ss` 仍 `*:5555 LISTEN`、`adb mdns services` 仍广播），只是 DHCP 换了 IP、旧 transport 变 `offline`——USB 还在就读新 IP 重 `adb connect <新IP>:5555`，不必重新 `tcpip`；判断「关没关」看端口还在不在监听，别拿旧 IP 连不上就判无线调试关了。
 2. **原生「无线调试」（Android 11+）持久**。`settings get global wireless_debugging` 有值、开发者选项里有开关的设备，配对一次后重启自动回来。华为 EMUI 砍掉了这个开关：MRX-W29（Android 12 / EMUI 14）该键返回 `null`、无菜单项，此路不通。
 3. **root + build.prop 真正持久**，但要解锁 bootloader（华为解锁码基本不发放）、清空数据、丢保修——明确告知代价，绝不擅自做。
 
@@ -571,10 +575,12 @@ adb -s "$IP:5555" shell echo "wireless OK"
   **解析 `adb devices -l` 必须匹配第一字段 `$1`，不能把 `:端口$` 锚到整行末尾**——`-l` 会在地址后追加 `product:`/`model:`/`transport_id:` 等元数据，行尾根本不是端口。BSD awk 不支持 `{4}` 这类区间量词，用 `+` 或显式重复字符。
 - 无线调试端口可能变了 → 去设置 → 开发者选项 → 无线调试查看当前端口
 - 平板和 Mac 不在同一网段 → 无线 adb 要同在 192.168.0.x（Mac 的 WiFi 段），USB 调试才是 192.168.8.x；别拿有线段的旧 IP 去 connect
-- `adb connect` 报 `No route to host` 但 `nc -z -G 3 <IP> 5555` 显示端口 OPEN → 不是网络不通，是 adb server 会话卡住：`adb kill-server && adb start-server` 后重连即可（坑点 9 同上）
+- `adb connect` 报 `No route to host` 时按层排查，不要默认是路由器隔离。先 `adb kill-server && adb start-server` 试一次（治 server 会话卡住）；仍失败就分层取证：设备侧 `getprop service.adb.tcp.port` + `ss -tlnp | grep 5555`（看是否仍 LISTEN）、`adb mdns services`（看 adbd 是否还在广播）、Mac 侧 `nc -vz <IP> 5555` + python 原始 ADB CNXN 握手（设备回 AUTH = 设备与网络路径正常）。若 nc/握手正常而只有守护进程连不上，再用 `sudo tcpdump -i en0 -nn -w /tmp/cap.pcap host <设备IP>` 抓包验证守护进程是否发出 SYN：零发包 = 本机守护进程的 LAN connect 被拦截，与路由器无关；re-`tcpip`、换 adb 二进制、反复 connect 都治不了。解法 = 本地中继：脚本起在 `127.0.0.1:15555`，守护进程连中继、中继按 mDNS 解析目标 IP 转发（`scripts/pad_adb_relay.py` + `scripts/pad_wireless.sh`，装到 `~/`）；两 WiFi 段与换网后重连都自动跟随新 IP。前提仍是设备已 USB 开过 `adb tcpip 5555`；本次无线彻底不可用时回退 USB（规则见坑点 16）。
 
 ### 12. Hermes 终端里 adb 不在 PATH
 Hermes 的 shell 找不到 `adb`，但符号链接 `~/.local/bin/adb` 已存在 → 所有 adb 命令用全路径 `/Users/aimac/.local/bin/adb`，或在命令前 `export PATH="/Users/aimac/.local/bin:$PATH"`。scrcpy 自己硬编码该路径（见坑点2），不受影响。
+
+附带坑：本地 shell 会展开双引号里的 `$(...)`，`adb shell "echo $(getprop service.adb.tcp.port)"` 会在 Mac 本地执行 getprop（报 command not found、值为空）从而误判设备属性。逐条写 `adb shell getprop <prop>`，或用单引号包住整个远端命令串。
 
 ### 13. 清理把账号或刷机备份删掉
 按 `references/device-maintenance.md` 的三类清单执行。聊天软件的媒体缓存可再生可删，但账号目录、`MicroMsg`、刷机镜像、`/data/local/tmp/server` 删了会导致重新登录或设备变砖。
