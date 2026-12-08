@@ -2198,15 +2198,15 @@
     "created_by": null,
     "first_seen_at": null,
     "last_patched_at": "2026-12-08T08:23:47.135645+00:00",
-    "last_reused_patch_generation": 4,
-    "last_used_at": "2026-12-08T08:22:14.384487+00:00",
-    "last_viewed_at": "2026-12-08T08:22:14.382979+00:00",
+    "last_reused_patch_generation": 6,
+    "last_used_at": "2026-12-08T13:03:54.457728+00:00",
+    "last_viewed_at": "2026-12-08T13:03:54.456006+00:00",
     "patch_count": 6,
     "patch_generation": 6,
     "pinned": false,
     "state": "active",
-    "use_count": 4,
-    "view_count": 4
+    "use_count": 5,
+    "view_count": 5
   },
   "axolotl": {
     "archived_at": null,
@@ -3113,14 +3113,14 @@
     "created_by": null,
     "last_patched_at": null,
     "last_reused_patch_generation": 0,
-    "last_used_at": "2026-12-08T08:21:50.886122+00:00",
-    "last_viewed_at": "2026-12-08T08:21:50.883178+00:00",
+    "last_used_at": "2026-12-08T13:03:48.870153+00:00",
+    "last_viewed_at": "2026-12-08T13:03:48.865824+00:00",
     "patch_count": 0,
     "patch_generation": 0,
     "pinned": false,
     "state": "active",
-    "use_count": 44,
-    "view_count": 44
+    "use_count": 45,
+    "view_count": 45
   },
   "hermes-agent-skill-authoring": {
     "archived_at": null,
@@ -3231,14 +3231,14 @@
     "created_by": null,
     "last_patched_at": "2026-12-05T15:01:56.942253+00:00",
     "last_reused_patch_generation": 24,
-    "last_used_at": "2026-12-07T23:30:19.708632+00:00",
-    "last_viewed_at": "2026-11-25T10:22:37.861473+00:00",
+    "last_used_at": "2026-12-08T13:00:47.843116+00:00",
+    "last_viewed_at": "2026-12-08T13:00:47.841322+00:00",
     "patch_count": 24,
     "patch_generation": 24,
     "pinned": false,
     "state": "active",
-    "use_count": 75,
-    "view_count": 19
+    "use_count": 76,
+    "view_count": 20
   },
   "hermes-evolution-repair": {
     "archived_at": null,
