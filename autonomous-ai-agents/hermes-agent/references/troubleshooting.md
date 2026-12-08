@@ -81,3 +81,28 @@ Recovery once the update PID is dead but state remains:
 5. Verify: `hermes --version` prints no warning and `hermes update --check` says `Up to date with the latest release`. A detached HEAD and already-current node_modules are fine — the code landed even if the completion tail never ran.
 6. Run `hermes gateway status` — require `Service definition matches the current Hermes install` and launchd supervision. A dead health endpoint alone is not proof the update failed.
 
+### Release channel: stable → canary → main
+
+Check first:
+```bash
+hermes --version                        # prints channel + local sha, e.g. "v0.23.6+1649.g709cf16 · canary"
+hermes update --check --channel canary  # prints the selected release sha, or "Up to date"
+```
+`--set-channel` takes the channel as its value (a bare `--set-channel` is a usage error), and the choice persists per install under `update.installs.<install-id>` in config.yaml. `--check` alone does not switch.
+
+Switch and verify:
+```bash
+hermes update --channel canary --set-channel canary --yes
+hermes --version                        # version string and channel must show the new sha
+cd ~/.hermes/hermes-agent && git describe --tags && git status --porcelain
+```
+Expect `+<n>.g<sha>` in the version string, `git describe` on the canary commit, clean tree. Detached HEAD is normal for a git install.
+
+The restart gate is the part that bites: the run ends with "Gateway restart still owed" and the fleet check showing the old commit. The agent's own process tree is inside the gateway, so `hermes gateway restart`, `launchctl kickstart`, and even `launchctl bootstrap` of a helper job are blocked ("cannot restart... from inside the gateway process"; the guard explicitly says not to work around it). Don't try to evade it — run `hermes gateway restart` from a terminal outside Hermes (the user's Terminal) or after this turn ends; the desktop reconnects.
+
+Verify the restart actually landed before calling the switch live: the gateway process start time must be newer than the switch, `hermes gateway status` must not say "pre-update code"/stale, and `hermes --version` must show the new commit. If it still reports stale, the restart did not happen.
+
+Rolling back: `hermes update --channel stable --set-channel stable --yes`. Canary can write forward-incompatible state (the CLI warns) — back up first if state matters.
+
+If the update dies in dependency resolution, don't assume network: `which git` must be the universal/arm64 build, because uv shells out to `git` to build git-sourced deps and an x86-only git shim on arm64 fails with `Bad CPU type`. See the PATH note under "Stuck or aborted `hermes update`" above.
+
