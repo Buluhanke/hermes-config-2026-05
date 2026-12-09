@@ -3231,13 +3231,13 @@
     "created_by": null,
     "last_patched_at": "2026-12-05T15:01:56.942253+00:00",
     "last_reused_patch_generation": 24,
-    "last_used_at": "2026-12-08T15:00:23.951178+00:00",
+    "last_used_at": "2026-12-08T23:30:24.070263+00:00",
     "last_viewed_at": "2026-12-08T13:00:47.841322+00:00",
     "patch_count": 24,
     "patch_generation": 24,
     "pinned": false,
     "state": "active",
-    "use_count": 77,
+    "use_count": 78,
     "view_count": 20
   },
   "hermes-evolution-repair": {
@@ -4751,13 +4751,13 @@
     "created_by": null,
     "last_patched_at": "2026-11-25T09:19:13.585304+00:00",
     "last_reused_patch_generation": 20,
-    "last_used_at": "2026-12-07T23:30:19.845956+00:00",
+    "last_used_at": "2026-12-08T23:30:24.176008+00:00",
     "last_viewed_at": "2026-11-25T09:14:36.075319+00:00",
     "patch_count": 26,
     "patch_generation": 20,
     "pinned": false,
     "state": "active",
-    "use_count": 48,
+    "use_count": 49,
     "view_count": 34
   },
   "serving-llms-vllm": {
