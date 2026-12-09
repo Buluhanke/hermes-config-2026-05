@@ -1,0 +1,13 @@
+{
+  "bundle_hash": "sha256:6105d744a409e5d41cf1b41ca2663764db7fb5667c231427fb113d67d92ba0ce",
+  "scanner_version": "skills-guard-v17",
+  "source": "skills-sh/ayghri/i-have-adhd/skills/i-have-adhd",
+  "source_url": "https://github.com/ayghri/i-have-adhd/tree/e32d02007cdb317887b52327ea66da0cc9c7a319/skills/i-have-adhd",
+  "trust_level": "community",
+  "verdict": "safe",
+  "findings": [],
+  "rules": [],
+  "scanned_at": "2026-12-09T03:06:01.712330+00:00",
+  "summary": "i-have-adhd: clean scan, no threats detected",
+  "fresh": true
+}

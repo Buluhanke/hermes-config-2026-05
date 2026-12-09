@@ -1,0 +1,35 @@
+{
+  "bundle_hash": "sha256:b1e00b56451fe9e05e56168a83c0c2fdb73f60f81576808b897070ceb9d939c1",
+  "scanner_version": "skills-guard-v17",
+  "source": "official",
+  "source_url": "official/social-media/reddit-reading",
+  "trust_level": "builtin",
+  "verdict": "dangerous",
+  "findings": [
+    {
+      "pattern_id": "hermes_env_access",
+      "severity": "critical",
+      "category": "exfiltration",
+      "file": "SKILL.md",
+      "line": 39,
+      "match": "two values in `~/.hermes/.env`:",
+      "description": "directly references Hermes secrets file"
+    },
+    {
+      "pattern_id": "python_environ_get_secret",
+      "severity": "medium",
+      "category": "exfiltration",
+      "file": "scripts/reddit.py",
+      "line": 96,
+      "match": "cid, secret = os.environ.get(\"REDDIT_CLIENT_ID\"), os.environ.get(\"REDDIT_CLIENT_SECRET\")",
+      "description": "reads secret via os.environ.get() (normal API-key access; informational)"
+    }
+  ],
+  "rules": [
+    "hermes_env_access",
+    "python_environ_get_secret"
+  ],
+  "scanned_at": "2026-12-09T03:06:04.487819+00:00",
+  "summary": "reddit-reading: dangerous \u2014 2 finding(s) in exfiltration",
+  "fresh": true
+}

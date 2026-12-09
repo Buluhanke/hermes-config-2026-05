@@ -41,3 +41,6 @@
 2026-11-05T14:04:09Z INSTALL decision-questionnaire official:builtin safe sha256:770f9c92617965f6
 2026-11-05T14:04:10Z INSTALL setup-wizard-generator official:builtin safe sha256:1f057be30bb5b07f
 2026-12-01T14:10:23Z INSTALL 1password official:builtin safe sha256:4264e5d0120e33d9
+2026-12-09T03:06:01Z INSTALL i-have-adhd skills.sh:community safe sha256:6105d744a409e5d4
+2026-12-09T03:06:03Z INSTALL rss-feeds official:builtin safe sha256:a1a52db5ff754952
+2026-12-09T03:06:04Z INSTALL reddit-reading official:builtin dangerous sha256:b1e00b56451fe9e0

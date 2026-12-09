@@ -1,0 +1,13 @@
+{
+  "bundle_hash": "sha256:a1a52db5ff754952348eb25c6066a5f38927f4c5a443c6a560b4cb088959149c",
+  "scanner_version": "skills-guard-v17",
+  "source": "official",
+  "source_url": "official/research/rss-feeds",
+  "trust_level": "builtin",
+  "verdict": "safe",
+  "findings": [],
+  "rules": [],
+  "scanned_at": "2026-12-09T03:06:03.098528+00:00",
+  "summary": "rss-feeds: clean scan, no threats detected",
+  "fresh": true
+}

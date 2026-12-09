@@ -538,7 +538,7 @@
       "identifier": "skills-sh/ayghri/i-have-adhd/skills/i-have-adhd",
       "trust_level": "community",
       "scan_verdict": "safe",
-      "content_hash": "sha256:053618213c1c308c",
+      "content_hash": "sha256:6105d744a409e5d4",
       "install_path": "i-have-adhd",
       "files": [
         "SKILL.md",
@@ -546,33 +546,33 @@
         "agents/openai.yaml"
       ],
       "metadata": {
-        "source_url": "https://github.com/ayghri/i-have-adhd/tree/1ecea1993b7fce257ffbd686c070948b5e07eda6/skills/i-have-adhd",
-        "source_revision": "1ecea1993b7fce257ffbd686c070948b5e07eda6",
+        "source_url": "https://github.com/ayghri/i-have-adhd/tree/e32d02007cdb317887b52327ea66da0cc9c7a319/skills/i-have-adhd",
+        "source_revision": "e32d02007cdb317887b52327ea66da0cc9c7a319",
         "detail_url": "https://skills.sh/ayghri/i-have-adhd/skills/i-have-adhd",
         "repo_url": "https://github.com/ayghri/i-have-adhd"
       },
       "scan_provenance": {
-        "bundle_hash": "sha256:053618213c1c308c2d177882de2ff5c152b0b484a80121709bd7cf94920cdd9c",
-        "scanner_version": "skills-guard-v10",
+        "bundle_hash": "sha256:6105d744a409e5d41cf1b41ca2663764db7fb5667c231427fb113d67d92ba0ce",
+        "scanner_version": "skills-guard-v17",
         "source": "skills-sh/ayghri/i-have-adhd/skills/i-have-adhd",
-        "source_url": "https://github.com/ayghri/i-have-adhd/tree/1ecea1993b7fce257ffbd686c070948b5e07eda6/skills/i-have-adhd",
-        "verdict": "safe",
+        "source_url": "https://github.com/ayghri/i-have-adhd/tree/e32d02007cdb317887b52327ea66da0cc9c7a319/skills/i-have-adhd",
         "trust_level": "community",
+        "verdict": "safe",
         "findings": [],
         "rules": [],
-        "scanned_at": "2026-10-23T08:01:24.421516+00:00",
+        "scanned_at": "2026-12-09T03:06:01.712330+00:00",
         "summary": "i-have-adhd: clean scan, no threats detected",
         "fresh": true
       },
-      "installed_at": "2026-10-23T08:01:24.440162+00:00",
-      "updated_at": "2026-10-23T08:01:24.440162+00:00"
+      "installed_at": "2026-12-09T03:06:01.717908+00:00",
+      "updated_at": "2026-12-09T03:06:01.717908+00:00"
     },
     "rss-feeds": {
       "source": "official",
       "identifier": "official/research/rss-feeds",
       "trust_level": "builtin",
       "scan_verdict": "safe",
-      "content_hash": "sha256:e568a0983e2a977b",
+      "content_hash": "sha256:a1a52db5ff754952",
       "install_path": "research/rss-feeds",
       "files": [
         "SKILL.md",
@@ -580,27 +580,27 @@
       ],
       "metadata": {},
       "scan_provenance": {
-        "bundle_hash": "sha256:e568a0983e2a977b58b93d286d1ca2b7f2d54fdc5ccaeb0b1e5c8a403e1e67c0",
-        "scanner_version": "skills-guard-v9",
+        "bundle_hash": "sha256:a1a52db5ff754952348eb25c6066a5f38927f4c5a443c6a560b4cb088959149c",
+        "scanner_version": "skills-guard-v17",
         "source": "official",
         "source_url": "official/research/rss-feeds",
-        "verdict": "safe",
         "trust_level": "builtin",
+        "verdict": "safe",
         "findings": [],
         "rules": [],
-        "scanned_at": "2026-10-11T08:59:07.807025+00:00",
+        "scanned_at": "2026-12-09T03:06:03.098528+00:00",
         "summary": "rss-feeds: clean scan, no threats detected",
         "fresh": true
       },
-      "installed_at": "2026-10-11T08:59:07.811651+00:00",
-      "updated_at": "2026-10-11T08:59:07.811651+00:00"
+      "installed_at": "2026-12-09T03:06:03.101632+00:00",
+      "updated_at": "2026-12-09T03:06:03.101632+00:00"
     },
     "reddit-reading": {
       "source": "official",
       "identifier": "official/social-media/reddit-reading",
       "trust_level": "builtin",
       "scan_verdict": "dangerous",
-      "content_hash": "sha256:ecc5e498c048e700",
+      "content_hash": "sha256:b1e00b56451fe9e0",
       "install_path": "social-media/reddit-reading",
       "files": [
         "SKILL.md",
@@ -608,12 +608,12 @@
       ],
       "metadata": {},
       "scan_provenance": {
-        "bundle_hash": "sha256:ecc5e498c048e70030b9046c698628946e12add6f8f7365eba10ee71cbf013ec",
-        "scanner_version": "skills-guard-v10",
+        "bundle_hash": "sha256:b1e00b56451fe9e05e56168a83c0c2fdb73f60f81576808b897070ceb9d939c1",
+        "scanner_version": "skills-guard-v17",
         "source": "official",
         "source_url": "official/social-media/reddit-reading",
-        "verdict": "dangerous",
         "trust_level": "builtin",
+        "verdict": "dangerous",
         "findings": [
           {
             "pattern_id": "hermes_env_access",
@@ -629,7 +629,7 @@
             "severity": "medium",
             "category": "exfiltration",
             "file": "scripts/reddit.py",
-            "line": 91,
+            "line": 96,
             "match": "cid, secret = os.environ.get(\"REDDIT_CLIENT_ID\"), os.environ.get(\"REDDIT_CLIENT_SECRET\")",
             "description": "reads secret via os.environ.get() (normal API-key access; informational)"
           }
@@ -638,12 +638,12 @@
           "hermes_env_access",
           "python_environ_get_secret"
         ],
-        "scanned_at": "2026-11-03T14:01:19.921720+00:00",
+        "scanned_at": "2026-12-09T03:06:04.487819+00:00",
         "summary": "reddit-reading: dangerous — 2 finding(s) in exfiltration",
         "fresh": true
       },
-      "installed_at": "2026-11-03T14:01:19.933714+00:00",
-      "updated_at": "2026-11-03T14:01:19.933714+00:00"
+      "installed_at": "2026-12-09T03:06:04.491281+00:00",
+      "updated_at": "2026-12-09T03:06:04.491281+00:00"
     },
     "decision-questionnaire": {
       "source": "official",
