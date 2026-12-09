@@ -537,3 +537,25 @@ Jarvis 启动脚本：`~/.hermes/scripts/jarvis_start.sh`（4 步自检）
 ### 禁忌（Principles to avoid）
 
 见 `jarvis-core/SKILL.md` 章节 9。
+
+---
+
+## 2026-12-09 每日进化（cron 双方向实测）
+
+> 前置自检：`fallback_providers: []`、无 `fallback_model`（零绑定铁律符合）；Gateway `state=running` PID 37727、活。改库前备份 `memory_store.db.bak-20261209-2300`。本轮 `web_search` 后端不可靠，改走 arXiv API（`ssl._create_unverified_context()` 本机证书链会 SSL 校验失败）+ GitHub/PyPI 直连取证。
+
+**方向一 · 新知识 8 条**（全过 `fact_gate` score 71、DB probe 相似度 ≤0.099、无近重复）→ SQLite 直连落库 **fact_id 1596–1603，库 613→621**，`typeof(fact_id)='integer'`、FTS 实测可召回（`drag`→1603、`overstated`→1600）。要点：
+- **Do Self-Evolving Skills Generalize to Held-Out Tasks?（2609.39148v2）**：21 个在训练任务上提升的 skill 里，只有 **5 个全部保留**提升、13 个部分保留、3 个一个都没保留；读 skill 的 LLM judge 能按成对结果正确排序 **86%**，但预测**单次编辑**效果很差 → **L3 铁律：编辑必须跑测试，不能只读判断**；可迁移的只是"写 skill 的方法"（GSO），不是具体结论。
+- **Compile Away Uncertainty / SKillCompiler（2610.39508v1）**：把 skill 拆成细粒度操作，明确可编译的编成已校验程序并跨 skill 复用资产，只有依赖上下文的才留给 LLM → 印证"自包含脚本优先"（PASE +2.8% 同向）。
+- **What Improves, Who Drives It（2611.37168v1）**：两轴（what improves / who drives）；可靠 RSI 的真正约束是**选对进化目标 + 拿到有效反馈**，不是改写轮数。
+- **Skill-V（2610.11781v1）**：skill 做版本化可证伪 contract（语义意图↔可观测行为标准）；失败加新 skill，合同与任务结果分歧改老 skill，须历史回放非回归 + 适用性过滤。
+- **WebRelay（2612.02298v2）**：先 plan-first 合成再选实体，517 站信息流图产 3,549 题 → LH-LiveWeb 100 题；**只看答案的评分高估 18–33pp**，必须用轨迹的 artifact/process 层。
+- **Freeze the Claim / DyVerif（2612.09804v2）**：自适应核验流程会**改验证目标**（丢时间/数量/归属/比较范围）**9.6–14.8%**；目标先固化、证据后取，构造上阻止改写。
+- **From Software Factory to Solution Factory（2611.38501v1）**：6 库 104 条规则/96 提案，**迁移后 0/104 复发**（源头 5/104 复发）；但**自家 harness 漏掉 10 个 gate 缺陷里的 8 个**，独立第二 agent 才发现 → 验证必须独立，别用自己写的评分器自证。
+- **Back to Basics / MiniWeb（2610.35823v1）**：65 站/15 领域/369 题/37 原语/7 技能族，drag & gesture 最弱（>24% 无人解）；3.1K 轨迹微调 +24.9pp 泛化到 13 站 unseen，但**短程技能不迁到全任务**，需 planner 按技能步分解 → L3 技能要"技能族 + 编排"两层，不是单条规则。
+
+**方向二 · 冗余/断根（本轮零垃圾）**：审计 357 skill、结晶垃圾 0、无描述 0、`without_keywords` 0、埋藏事实 0；6 组重复仍全是 ui-ux-pro-max 工具双目录（保留，非冗余）。极小文件 2 个均为合法 stub（anthropics template / grill-me 指针），非垃圾。复核 `b_paper()` 连跑两次 facts **613→613→613**（delta 0），产物落 `knowledge/arxiv/2026-12-09.md`（8 篇），不写 fact_store。
+
+**L3 本轮新增规则**：① skill 改动必须跑回归探针（目标失败真实推进 + 旧能力不回退），只读判断不算验证；② skill 用版本化 contract + 历史回放非回归，跨模型/跨站点再晋升；③ 验证逻辑本身也要可更新，且必须**独立于被验证者**（harness 漏 8/10 gate 缺陷是实证）；④ 浏览器/长程任务评分要 artifact + process 层，别只看答案；⑤ 把"可编译的操作"落成脚本，LLM 只留上下文决策。
+
+**本轮落地/未落地**：双方向均走完。已落地：8 条知识落库（1596–1603）+ SKILL.md 固化 + b_paper 断根复核。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
