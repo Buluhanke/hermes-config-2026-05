@@ -122,8 +122,8 @@ rejects them automatically; reject them manually too:
 - **AMP caches** (`*.cdn.ampproject.org`) mostly return a ~300-byte
   `<title>Redirecting</title>` meta-refresh stub pointing back at the
   original (blocked) URL. Treating that as success creates a fetch loop.
-- **Rate-limit bodies**: archive.today 429 pages are multi-KB HTML. Check for
-  the target's actual content (title words, expected strings), not just size.
+- **Rate-limit bodies**: archive.today 429 pages are multi-KB HTML. Check for the target's actual content (title words, expected strings), not just size.
+- **Soft-block / degraded 200**: a genuine 200 carrying the site's own container classes but only a handful of real records, the rest promo slots or placeholders. Count real records and require a data field per record — size and selector match both lie.
 
 Detection heuristics the script applies: body under a per-route byte floor;
 meta-refresh/JS-redirect stubs whose target is the original host; interstitial

@@ -58,7 +58,7 @@ trigger_type: general
 ## Hermes Routing Ladder (run top-down, stop at first rung that returns data)
 
 1. **L0 ordinary pages:** `web_extract` / defuddle. Done when Markdown contains the target content.
-2. **L1 static but blocked:** `Fetcher` / `scrapling extract get --impersonate 'chrome'` — TLS impersonation, no browser process. Done when HTTP 200 and the CSS selector matches non-empty.
+2. **L1 static but blocked:** `Fetcher` / `scrapling extract get --impersonate 'chrome'` — TLS impersonation, no browser process. Done when the page returns the site's real records: a strict selector yields the expected count AND every record carries its data field (price/date/link). Not merely HTTP 200 or a non-empty selector — soft-blocked pages satisfy both.
 3. **L2 JS-rendered:** `scrapling extract fetch` / `DynamicFetcher` with `wait_selector` + `network_idle`. Browser-backed — in Hermes this rung goes through `cdp_url` to an already-running resident browser, never a freshly launched headless instance (user iron law; the 1688 exception reuses the resident 9333 instance). Close every tab/session opened.
 4. **L3 anti-bot:** `StealthyFetcher.solve_cloudflare=True` or the MCP stealth tools, same `cdp_url` gate as L2. Expect +5–15s per page.
 5. **Login-state work** (orders, chat, dashboards): stay on the resident-browser CDP route, not Scrapling — a fresh Scrapling browser has no login state.
@@ -433,8 +433,22 @@ class ScraplingMiddleware:
             return response_from_text(page.content, request.url, request)
 ```
 
+## Verification: 200 is not data
+
+Three kinds of false positive; cheapest check first:
+
+1. **Hard block** — 403/429, or a 200 whose body is a challenge page ("Just a moment", "Prove your humanity", "Access denied"). Fail it and grep the body for the challenge text rather than trusting the status.
+2. **Soft block** — a real 200 with the site's own container classes, hundreds of KB, but only a handful of actual records; the rest are promo slots, placeholders, or rotating carousel stubs. Test by counting real records under a strict selector, requiring a business field on every record (price, link, date), and comparing against the site's own result count or pagination. Mismatch or empty fields means soft block.
+3. **Partial success** — real records present but truncated (first N only, rate-limited). Check pagination and any "showing X of Y" marker.
+
+Judge by structured data only: status code, byte size, and a non-empty selector are all satisfied by a soft block.
+
+Switching clients is not switching channels. TLS impersonation defeats TLS/HTTP2 fingerprint checks only; IP reputation and session state are separate gates, so a new client often scores the same. Confirm IP-level throttling before escalating to a browser.
+
 ## Pitfalls
 
+- **Soft-block false success** — 200 + large body + familiar container class names is not data. For list/search pages count real records and require price/link/date on each; never decide from `len(html)`.
+- **Fingerprint spoofing ≠ anti-bot bypass** — `impersonate='chrome'` only solves TLS/HTTP2 fingerprinting; IP reputation and cookie state still apply. A new client often yields the same result, so treat it as one rung, not a universal fallback.
 - **Browser install required**: run `scrapling install` after pip install -- without it, `DynamicFetcher` and `StealthyFetcher` will fail
 - **Timeouts**: DynamicFetcher/StealthyFetcher timeout is in **milliseconds** (default 30000), Fetcher timeout is in **seconds**
 - **Cloudflare bypass**: `solve_cloudflare=True` adds 5-15 seconds to fetch time -- only enable when needed
