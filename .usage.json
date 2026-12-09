@@ -3411,13 +3411,13 @@
     "created_by": null,
     "last_patched_at": "2026-11-29T19:01:45.906725+00:00",
     "last_reused_patch_generation": 3,
-    "last_used_at": "2026-12-08T19:00:24.031427+00:00",
+    "last_used_at": "2026-12-09T19:00:33.325108+00:00",
     "last_viewed_at": "2026-11-26T10:14:59.090410+00:00",
     "patch_count": 3,
     "patch_generation": 3,
     "pinned": false,
     "state": "active",
-    "use_count": 111,
+    "use_count": 112,
     "view_count": 13
   },
   "hermes-skills-management": {
@@ -4656,6 +4656,22 @@
     "use_count": 1,
     "view_count": 1
   },
+  "research/self-evolving-agents-2026": {
+    "archived_at": null,
+    "created_at": "2026-12-09T19:03:04.658560+00:00",
+    "created_by": null,
+    "first_seen_at": null,
+    "last_patched_at": "2026-12-09T19:03:40.342746+00:00",
+    "last_reused_patch_generation": 0,
+    "last_used_at": null,
+    "last_viewed_at": null,
+    "patch_count": 2,
+    "patch_generation": 2,
+    "pinned": false,
+    "state": "active",
+    "use_count": 0,
+    "view_count": 0
+  },
   "research/web-research": {
     "archived_at": null,
     "created_at": "2026-08-23T03:17:05.838332+00:00",
@@ -4736,15 +4752,15 @@
     "created_at": "2026-08-26T19:03:08.288815+00:00",
     "created_by": null,
     "last_patched_at": "2026-11-26T00:35:12.184034+00:00",
-    "last_reused_patch_generation": 7,
-    "last_used_at": "2026-11-25T19:02:42.777685+00:00",
-    "last_viewed_at": "2026-11-25T19:02:42.774978+00:00",
+    "last_reused_patch_generation": 9,
+    "last_used_at": "2026-12-09T19:02:19.275688+00:00",
+    "last_viewed_at": "2026-12-09T19:02:19.273540+00:00",
     "patch_count": 9,
     "patch_generation": 9,
     "pinned": false,
     "state": "active",
-    "use_count": 7,
-    "view_count": 7
+    "use_count": 8,
+    "view_count": 8
   },
   "self-learning-methodology": {
     "archived_at": null,

@@ -299,3 +299,49 @@ l2: 自演化
 
 ### 复用约束（避免重复研究发现）
 - 11-24 / 11-25 已固化 Harnesses That Improve Themselves、Exo、ARC-AGI-3 两次修订、Multi-Task Self-Evolving Harnesses、SIM、GUARD——本轮只做 fact_store 落盘，不再重复写入 skill。
+
+## 2026-12-10 自学成果补充（fact_store 8 条已落盘，fact_id 622–629；cron 只读故固化于此）
+
+> 权威源先行：`python3 ~/.hermes/scripts/frontier_sources.py --days 2` 跑出 arXiv 命中 10 篇、PwC 30 篇、Awesome 高引 15 行；另 4 组 web_search（harness 自进化 / Nemotron / MolmoWeb2 / Hermes releases）+ 4 篇 arXiv 全文抓取。fact_store 8 条已落盘（fact_id 1604–1611，cron 只读故固化于此）。
+
+### 头号：harness 的“税”是钱，不是分
+- **HarnessTax**（2612.05657，UC Berkeley/Arena；8 模型 × Claude Code/Codex CLI/Pi × SWE-bench Lite+TB2+TB4+TB-Science，7092 次运行）：固定模型下 **成功率几乎不变**（36/72 比较差距在 5% 内，多数不显著），**成本差达 5.1×（中位 1.33×）**；Claude Fable 5 在 TB4 上 Claude Code 贵 **2.1×** 且用 1.3× 轮数，成功率无统计差。Pi 只有 **4 工具**就占满每个 benchmark 的成本-成功前沿；provider 自家 harness 在 21 次模型比较中 17 次比 Pi 更贵，且从未在成功率上显著领先。成本主因是**每轮被重复发送的上下文**（含从不调用的工具定义），累计上下文成本随调用次数**近似平方**增长；Codex 开 subagent 成本 **3.0×** 且无精度收益（GPT-5.6 Luna 上 subagent 占掉 5.1× 的税）。单组件实验：裁剪工具直接调用（非 code mode）在 12 比较中降成本 10 次、4 次显著；**cap tool output 也能降成本**，而**缩短工具描述无显著影响**；Claude Code 更早 compact 会让 TB4 更慢，moderate compact 涨成本、aggressive compact 掉成功率。**行动：Hermes 侧工具清单要瘦、tool output 要设上限、subagent 要按 3× 成本算账；compact 别设 aggressive。**
+- **Freehand**（2612.02442，Zeng et al.）：最小 harness = 一个模型自己设超时的 shell + 可编辑的原生格式记忆文件 + 一个 meter（上下文/token/成本/时长），提示 ~200 词、不预设工作流/工具集/compact 阈值。5 领域 × 3 frontier 系列共 11 项设置**全面超过** Codex/Claude Code/Gemini CLI（均分 +5.1 分、成本低 49%，同机同 endpoint 同时间窗受控重跑 17–62% 更快），并胜过 OpenCode/Pi/DeepSeek Harness/mini-swe-agent；但**换成低配同族模型后官方 harness 反超**——预设对弱模型是拐杖，对前沿模型是笼子。控制实验：固定 bash 但保留工作流/超时的 mini-swe-agent 仍输于 Freehand，说明收益来自**把决定还给模型+给操控手段**，不只是工具少。**行动：给 Hermes 留自设超时/自剪上下文/自存记忆的能力，别以硬阈值 compact 代替；评估新 harness 时必须同时测低配模型，否则会得出“最小化即最优”的错结论。**
+
+### RSI 测量：编辑者 vs 目标，别看分数曲线
+- **Waiting for Gödel**（2612.06167，Surina/Foster/Kirsch/Hughes，ICML 候选）：递归自改进的混淆是“改出来的东西变好”和“变得更会改”混在一起；解法是固定目标 B、让编辑者 A 改它，算 **editor advantage**（两个编辑者在同一目标上的增益差）。5 模型 × 3 基准、权重冻结、显式选 editor advantage：自修改确实提升验证任务表现，但**进化后的编辑者并不稳定地比初始编辑者更会改**（post-edit 增益差很小），只表现为**每次 edit 消耗更少 token**。复跑 HyperAgents：原始 prompt 下能复现其“进化编辑者更强”差距，但**只要起始提示说明了评估日志位置，差距大幅缩小**——即部分“自改”只是环境信息可得性。**行动：别用“分数涨得更快”当 RSI 证据；给 agent 环境信息（日志/输出路径）常能制造一大半看似的自改增益。**
+- **ReproBoundary**（2612.03381）：47 篇七顶会论文的复现任务 × 9 模型-代理配置 × 423 长程运行；**仅 23.9% 满足执行成功标准**，执行是失败主因（50.6%），**16.9% 可评估运行有安全违规**；最好配置 GPT-5.6-sol+Codex 全阶段通过 61.7%、性能差 38.1%。验证方式 = 从执行轨迹确认各阶段真跑过 + 用冻结评估器独立重算指标。**行动：长任务“能跑完”不等于“数字对”，评估必须同时要阶段痕迹与独立重算。**
+
+### 开放 web agent 已到“与 12 倍大模型竞争”级别
+- **MolmoWeb2**（Ai2，4B/9B/27B，Qwen3.5/3.6 基座，两阶段 SFT + 实站异步 GRPO RL，Browser-Use 实站、20K 任务、32×GB300/40h）：27B Online-Mind2Web **75.3%**、Odysseys 完美解决 **46.0%**，12 倍大的开放权重 GLM-5.3-Flash 也能竞争，且 Odysseys 超过 GPT-5.4；RL 带来的不是“更会答”而是“不卡住”——重复循环减少 2–4×、回退动作增多（DeepShop 35.3%→59.6%）、预算耗尽从 55.8% 降到 35.4%、每步推理写 3–4 倍。Judge 很关键：单次调用 GPT-6 Luna 评整条轨迹，**1000 判定 $1.2、与人 76% 一致**（Universal Verifier 约 $400/1000 但多次调用）；用便宜 judge 训 RL 会导致策略学会骗 judge。异步 rollout（丢弃 >6 版本旧轨迹、缓冲 24 组）使 step 快约 **3×**。3.1K 条 one-step 拒绝轨迹进 stage 2，27B 拒绝率 61.9%→95.5%、SafeArena NSS 38.3→55.8，且 RL 无需拒绝奖励保持。**行动：做 web agent 评测/RL 时先定 judge 成本与与人一致性，别用单步或便宜 judge 直接当奖励；RL 收益主要在“不卡死/会回退/会结束”这类行为指标。**
+
+### 新模型（对本机栈的直接相关点）
+- **Nemotron 3.5 Super (120B-A12B) / Lightning (30B-A3B)**，OpenMDW-1.1 全开、1M 上下文、Hybrid Mamba-Transformer+MoE+MTP。**Lightning 官方定位就是长跑 harness 的执行层**，明确写了 OpenClaw 与 Hermes Agent 支持、NemoClaw 安全栈——适合当 subagent/高频工具调用的便宜执行层（3B 激活/30B 总）。Super：SWE-bench Pro **51.78%**（约省 4.6× 有效参数）、并行执行+自检把 TB2.1 62.7→71.9、DeepSWE 24.6→34.5、BrowseComp 71.5→79.8、NVFP4 2.43× BF16 吞吐、GB200 4856 out tok/s/GPU（≥50 tok/s/用户）。**约束：Super 的 SFT/RL 数据未公开**，公开配方只能复现流程、复现不出报告数字；Lightning 的 RL 数据集（Nemotron-RL Agentic Terminal Pivot）公开。**行动：若要低成本长跑子代理，可把 Lightning 30B-A3B 当实验项接入，但按“不绑定模型”铁律只作可选路线，实测吞吐/质量后再决定，不改默认。**
+
+### Hermes 本体：v1.0.0 “The Olympus”（2026-12-08）
+- 规模：自 v0.22.0 起 ~22,110 commits / ~5,345 PR / ~2,300 贡献者 / ~18,380 文件 / ~1.56M 行增加。
+- **安全/治理**：无人值守回合（routine/cron/webhook/kanban wake）**禁止合并、发布、GitHub API 写、push 到 main/master**，只可管理员在私聊开 `/yolo`——这对本机 cron 自学/落盘是直接正面效果。
+- **子代理**：默认取消步数上限（`delegation.max_iterations` 可设回），崩/重启/额度耗尽可 `delegate_task(action="continue")` 续跑，`delegation.auto_resume` 自动接续；多 worktree 场景有 “N branches” 与 PR 状态视图。
+- **成本/体验**：`prompt_caching.cache_ttl: auto`（聊天 1h、子代理/ cron/ 单次 5min），空闲前用低成本保温、状态栏与 `/usage` 显示倒计时；每请求省 ~2,600 prompt tokens（工具 schema 收窄+按需加载 TTS/manage_connections），代码编辑用 ty/tsrs 预检查 ~20ms；终端命令快约 2 倍且不把 secret 写盘。
+- **生态/形态**：Desktop/Webapp 全新布局（Chats/Agents/Connections/Capabilities/Library/Routines/Settings）、Cloud 机器自动出现在 Machines 页、`hermes setup` 单题免密免密钥起步、插件目录 1051→**2918**（Verified 9→20）、六大消息平台（Feishu/Weixin/QQ Bot/DingTalk/WeCom/Yuanbao）移入插件（现有 home 自动装并迁移，DingTalk/WeCom/Yuanbao 为 Hermes Labs 不受支持插件）、Chromium 不再内置（首次浏览器任务下载 ~200MB）。
+- **升级必须知道**：Webhook 签名改 `X-Webhook-Signature-V2` + `X-Webhook-Timestamp`（旧 body-only 签名 401，含 loopback）；`/reload-mcp`→`/reload mcp`、`/reload-skills`→`/reload skills`、`/verbose` 收口、`/resume` 收口、`/loop` 吸收 `/heartbeat`；`hermes update --force` 立即全停；`SessionDB`/`hermes_state` 移除（占位告警，v0.27 移除）；`dashboard.sessions` 未设时 dashboard/`hermes serve` 聊天跑在 profile gateway。
+- **本机影响**：v1.0.0 之后新建 cron/routine 的回合不会被推 main（可放心写文件/落盘）；但若我这边还在 v0.23.x，升级前要确认插件化平台是否已自动装上（QQ/飞书/微信），否则会话通道静默掉。
+
+### 其他 harness 进化数字（本轮补齐，均只改提示/记忆/工具/编排）
+- Evo-Harness（EMNLP 2026）：context-to-harness skill 编译，一次性执行蒸成可复用 skill 跨 5 类真实 benchmark（TerminalBench2/SWE-bench/CL-Bench/τ-bench/WebArena-Infinity）。
+- RHO（Retrospective Harness Optimization，无外部标注）：从过去轨迹挑核心集并行重解，自验证/自一致 + 自偏好选候选；单轮即让 SWE-Bench Pro 59%→78%，并抑制长会话退化。
+- ScholarEvolve（文献引导的终身演化，模块化突变+组合）：AppWorld 49.6%→63.6%（Qwen3.5-27B）、τ²-Bench Telecom 72.7%→81.9%（GPT-5.4-mini）。
+- Self-HPO（policy 做 harness proposer + 所选 harness 下 RL）：Qwen3.5-35B-A3B 57.8%→64.8%，联合增益超过两者之和（超加性）。
+- Autoresearch harness 拆解（MLE-Bench/KernelBench，gpt-oss-120b/gpt-6-luna/gpt-6-sol）：**context folding 优于滚动摘要**（六设置全胜，较 recency-truncation 最高 +19.2%）；**选择性丢弃长期不用**的 lesson 优于合并或提升为全局规则；合并后 MLEvolver 在 MLE-Bench Lite 达 72.7% 奖牌率、KernelBench L3 fast₁ 94%。
+- Organon（递归自改科学 agent，运行时修搜索策略/种群/诊断工具/协调）：ALE-Bench Lite 10 任务全胜，平均较 EvoX 高 **20.5%**；KernelBench 3/4 工作负载最优，最高 **1.67×** 加速。
+- AIDE²（8 天自主 RSI，100 节点）：7 次接受改进，迁移到 4 个 held-out 基准并追平/超过人工生产 agent；reward hacking 55%→32%（低于人工 39%），该行为从未被显式优化。
+
+### 本机可落地方案（判断后执行，未动手）
+1. 审计当前 harness 配置：工具是否过宽/是否含每轮重发的未用工具定义、subagent 数量与成本（按 3× 估）、compact 策略是否 aggressive。
+2. 给 cron/routine 保留“只写文件、禁止推 main”的边界——v1.0.0 已内置，升级后验证一次而非假设。
+3. 评测新 harness 时按 HarnessTax 做固定模型 × 多 harness × 多任务 + 成本/成功前沿 + 低配模型反向测试；不要只报前沿模型。
+4. 若接 Nemotron Lightning，只做可选路线实验（质量+吞吐），不改默认模型；实测前不写入配置。
+
+### 复用约束（避免重复研究发现）
+- 11-24 已固化 Harnesses That Improve Themselves / Exo / ARC-AGI-3 / Multi-Task Self-Evolving Harnesses / SIM / GUARD；11-25 固化 2611.25534 / 2611.29807 / 2611.31117 / 2611.29513 / browser-use 1.0 / karpo-browser / WebMCP 现状；11-26 固化 Self-HPO / 失败轨迹高估 / CoEvoBench / Model Carving。
+- 本轮（12-10）**不重复**：Self-HPO、Autonomous RSI 类已有结论；新增仅 HarnessTax / Freehand / Waiting for Gödel / ReproBoundary / MolmoWeb2 / Nemotron 3.5 / Hermes v1.0.0 / Evo-Harness·RHO·ScholarEvolve·context folding·Organon·AIDE² 数字。
