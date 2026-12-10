@@ -29,11 +29,11 @@ traj = generate_human_trajectory((100, 100), (500, 300), cognitive_load=1.0)
 # 返回 List[Point] — 需通过 CDP Input.dispatchMouseEvent 逐点发送
 ```
 
-**CDP执行层整合状态：待完成。**
-当前CDP执行路径：`browser_click() → _run_browser_command() → agent-browser CLI → CDP`
-agent-browser CLI 内部处理鼠标移动，无法直接从Python层注入贝塞尔曲线。
-整合方案：用 `browser_cdp()` 发送 `Input.dispatchMouseEvent` 绕过CLI（需要tab_id）。
-详见 `references/engineering-integration-path-2026-05-13.md`
+**CDP执行层整合状态（2026-05-13 版已过期，2026-12-10 校正）：**
+v0.23.0 起旧 `browser_click()/browser_navigate()/browser_type()/browser_snapshot()` 全部移除，当前唯一执行路径是 `browser_exec(code=...)`（helpers：`new_tab(url)` / `goto_url(url)` / `js(expr)` / `fill_input(selector, text)` / `click_at_xy(x, y)` / `page_info()` / `capture_screenshot()` / `cdp(...)`）。
+- 贝塞尔轨迹/逐点鼠标：用 `cdp('Input.dispatchMouseEvent', ...)`，先 `js("document.elementFromPoint(x,y)")` 或 `cdp('DOM.getBoxModel', backendNodeId=n)` 取真实坐标再发事件。
+- agent-browser CLI（~/.local/bin/agent-browser）仍已安装，但不再是推荐路径；旧 `browser_click → _run_browser_command` 链已不存在，别再写。
+详见 `references/engineering-integration-path-2026-05-13.md`（历史记录，仅追溯，不再作执行指导）
 
 **知识获取铁律（2026-05-13）：**
 - 事实类信息默认联网搜索，模型知识只是参考。
