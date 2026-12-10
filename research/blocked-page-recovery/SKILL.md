@@ -124,6 +124,7 @@ rejects them automatically; reject them manually too:
   original (blocked) URL. Treating that as success creates a fetch loop.
 - **Rate-limit bodies**: archive.today 429 pages are multi-KB HTML. Check for the target's actual content (title words, expected strings), not just size.
 - **Soft-block / degraded 200**: a genuine 200 carrying the site's own container classes but only a handful of real records, the rest promo slots or placeholders. Count real records and require a data field per record — size and selector match both lie.
+- **Lazy-load sampled too early**: a first poll can return 1 of N items (or only promo slots) while results are still hydrating — that is not a soft-block. Wait for the list to hydrate (~8-10s or until the real item count stops changing) and re-query with data selectors before concluding the page is degraded; one early sample is not evidence.
 
 Detection heuristics the script applies: body under a per-route byte floor;
 meta-refresh/JS-redirect stubs whose target is the original host; interstitial
