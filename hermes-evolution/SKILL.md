@@ -559,3 +559,25 @@ Jarvis 启动脚本：`~/.hermes/scripts/jarvis_start.sh`（4 步自检）
 **L3 本轮新增规则**：① skill 改动必须跑回归探针（目标失败真实推进 + 旧能力不回退），只读判断不算验证；② skill 用版本化 contract + 历史回放非回归，跨模型/跨站点再晋升；③ 验证逻辑本身也要可更新，且必须**独立于被验证者**（harness 漏 8/10 gate 缺陷是实证）；④ 浏览器/长程任务评分要 artifact + process 层，别只看答案；⑤ 把"可编译的操作"落成脚本，LLM 只留上下文决策。
 
 **本轮落地/未落地**：双方向均走完。已落地：8 条知识落库（1596–1603）+ SKILL.md 固化 + b_paper 断根复核。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
+
+---
+
+## 2026-12-10 每日进化（cron 双方向实测）
+
+> 前置自检：`fallback_providers: []`、无 `fallback_model`（零绑定铁律符合）；Gateway `state=running` PID 37727、日志 23:00:23 vs 当前（活）。改库前备份 `memory_store.db.bak-20261210-2300`（5,382,144 bytes）。
+
+**方向一 · 新知识 8 条**（全过 `fact_gate` score 71、DB probe 相似度 ≤0.108、无近重复）→ SQLite 直连落库 **fact_id 1614–1621，库 631→639**，ID 均为 integer、内容可 `LIKE`/FTS 召回（`HarnessWorld`→1614）。要点：
+- **HarnessWorld（2612.15249）**：把 harness 编辑当状态转移、用 world model 预测，只在最高分路径的**首条**编辑上跑真任务；AppWorld 计分执行 8634→3234（-62.5%）、GPU 162.6→90.7h（-44.2%），held-out TGC 71.1% vs 单步 world model 57.0%；ScienceWorld 38.0→49.5 → L4 可用 lookahead 降评估成本，但**held-out 增益小于 held-in**，两者都报。
+- **SearchEvo（2612.15230）**：7 层拆 3 层锁定评估（sandbox/zero-cache gateway/judge）+ 4 层可演化执行（检索/证据记忆/循环控制/规划），ledger 引导的单层编辑 + 三态门；DRACO 最高 +10.1、工具调用 -6.9×、成本 -57%，DRACO 训的 harness 零样本迁 ResearchRubrics +15.9 → L4 单层改 + 归因台账，别整体重写。
+- **EvoSkillQA（2612.13341）**：失败只触发提案、回放证据才决定采纳；135 skill/1,275,341 查询，replay pass 88.35→94.05、历史回归 10.58→5.10，400 题冻结集 82.00→94.00、幻觉 5.00→1.75；全回放 0 条不安全采纳、3 条安全误拒、决策准确率 95%（11 次调用 vs 2 次）→ **采纳门要带回放成本预算**，误拒是真实成本不是免费的。
+- **When Solver Progress Outruns Selection（2612.12902）**：Verification Plateau——oracle 覆盖持续上升但实际准确率滞后，AppWorld 差距 8.7→23.8 点（10 轮）；Retrospective Verifier Distillation 较 pairwise 提示选择器 +4.7（AppWorld）/+4.1（LiveCodeBench），与 solver 进化联用最好（含 SWE-bench Verified）→ **验证器必须随 solver 共进化**，更新过一次性门切片。
+- **NovaHarness（2612.07186）**：同任务高/低分运行在财务证据链上对比定位 harness 断点，随机 on/off 池把 K 候选评估从 O(K) 压到 O(1)；8 改动省 62.2% 时间，均分超 Self-Harness +13.4%（3 财务基准 × 2 后端）→ 方差大时**联合随机准入**优于逐条打分。
+- **browser-use 1.0.12（12-08，commit 6cc0b70）**：点击高亮走 DevTools `Overlay.highlightRect`（页面脚本看不到），browser-harness 0.1.16 遥测只发尺寸/时长/helper 名/error class（不含脚本与输出），Bedrock strict-tool 修复 OpenRouter amazon/qwen/meta-llama/z-ai 路由；PyPI latest 1.0.12 → 工具库存更新。
+- **WebMCP（12-02 Shopify + 11-25 扫描）**：Shopify checkout 2.7× 快、-58% 成本、60/60 vs 56/60；91/96 采样店铺（95%）暴露 12 工具；top-1000 仅 2/627 可达站点（0.2%）注册工具；OT 覆盖 Chrome 149–162 至 2027-03-30、Proposed、无 ship 里程碑 → 用户长期追踪项：电商/平台默认是拐点，通用站点仍极低。
+- **OSWorld-Verified（12-10 榜）**：Qwen3.8 Max 86.1% 厂商自报（Evidence C）、Claude Fable 5 85%、Holo3-35B-A3B 82.6%（首个 OSWorld-Verified harness 跑分模型）、28 模型均值 0.725 → 引用必带 release/step cap，厂商自报与独立跑分分开标。
+
+**方向二 · 冗余/断根（本轮抓到回弹 10 条，非本 skill 生成器）**：审计初查 `without_keywords`=10（fact 1604–1613，今日 22:04/22:05 其他 cron 任务直插，tags 无 `keywords:` 前缀）→ 批量 UPDATE 补 `keywords: ... | orig_tags: ...` 前缀后归 0；备份已做。复核 `b_paper()` 连跑两次 facts **631→631→631**（delta 0，断根持续有效）；但今日 arXiv feed 为空，跳过写入（不是断根回归，`knowledge/arxiv/` 最新为 12-09）。审计 358 skill、结晶垃圾 0、无描述 0、埋藏事实 0；6 组重复仍全是 ui-ux-pro-max 工具双目录（保留，非冗余）。教训：`without_keywords` 回弹要先看 fact_id/时间点确认是谁直插，再决定补标签还是断根生成器（12-06 是个例直插、11-28 是生成器黑手）。
+
+**L3 本轮新增规则**：⑥ 采纳门必须带回放成本预算，接受少量安全误拒换取零不安全采纳（EvoSkillQA 11 vs 2 次调用）；⑦ solver 进化时验证器也要共进化，且更新过一次性门切片（Verification Plateau）；⑧ 高方差下多候选改动用随机 on/off 联合池，别逐条打分（O(K)→O(1)）；⑨ lookahead/联合评估能省钱，但必须同时报 held-out 与 held-in，别只报省掉的成本。
+
+**本轮落地/未落地**：双方向均走完。已落地：8 条知识落库（1614–1621）+ 10 条 tags 修复 + SKILL.md 固化 + b_paper 断根复核（delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
