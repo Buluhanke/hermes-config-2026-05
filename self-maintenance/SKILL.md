@@ -39,6 +39,8 @@ pitfalls:
   - skill_crystallizer路径双重.hermes：wrapper中$HERMES_HOME本身已含~/.hermes，再拼.hermes/skills/导致路径变成~/.hermes/.hermes/skills/。修法：skill路径直接用$HERMES_HOME/skills/，不重复
   - macOS TLS握手EOF：OSV API等外部HTTPS调用被防火墙截断SSL握手，返回`UNEXPECTED_EOF_WHREADING`。修法：`ssl.create_default_context(); ctx.check_hostname=False; ctx.verify_mode=ssl.CERT_NONE`作为fallback
   - fact_store schema：列名用`fact_id`不是`id`，`category`字段存的是fact的text长描述，不是分类。没有`source`列。写任何直连fact_store的SQL前先`PRAGMA table_info(facts)`确认列名
+   - 直连 fact_store 写入必须同时算 hrr_vector：用 holographic 插件 `hrr.encode_fact(content, entities, 1024)` → `phases_to_bytes` 写入（4100 字节），只插 content/tags 该行会进库但 fact_store 检索取不到（向量检索与 FTS 都漏），工具层还可能沿用会话旧索引。写入后用 fresh FactRetriever 实测检索到才算落库。
+   - memory_store.db 页面损坏（2026-12-11 实测）：`integrity_check` 报 `2nd reference to page` / `malformed inverted index for FTS5` 时，单张 `REINDEX` 只修索引，页层损坏仍会让 `INSERT` 报 `database disk image is malformed`。修法：①`VACUUM INTO clean.db` 生成干净副本 ②核对 clean 与原库 fact_id/content 集合一致 ③`sqlite3 live.db ".restore clean.db"` 原地替换（保 inode/已开连接，别用 mv 覆盖——持有旧 inode 的进程会写到旧文件）④`integrity_check`=ok + count 复增。备份留 `~/.hermes/backups/memory_store.db.good-YYYYMMDD`。
   - abcd-learner skill从未写入磁盘：execute_code的write_file和terminal的mkdir先后失败，skill目录从未创建。需要先mkdir再逐个文件写入
   - skill库review只查活跃列表=review失败：skills_list返回31个但.archive里有194个SKILL.md。执行skill库全面review时，必须同时扫描 ~/.hermes/skills/.archive/ 的所有SKILL.md
   - macOS .app 包复制失败（WeChat多开案例）：微信/QQ等大型.app内含损坏符号链接，导致 `cp -R`、`rsync -a`、`ditto` 全部报错退出。正确解法：从 DMG 挂载点用 tar 管道复制
