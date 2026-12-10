@@ -173,6 +173,7 @@ cli-anything-wps
 ## macOS 后端限制（重要）
 
 - `export render` 走 **python-docx 生成 .docx + LibreOffice headless 转换**，只支持 **writer**（docx/doc/pdf/txt/html）。
+- 补丁只渲染标题/段落/列表/表格/分页：`image` 等无文本的元素和样式、分栏等排版信息会被丢掉，含图片或复杂排版的文档在 mac 导出后会缺图片、版面简化。别用这条路处理图文/排版文档（走 Windows + WPS COM 或 officecli），且导出后用 read_file 抽取核对正文与页数。
 - **calc / impress 导出在 macOS 不可用**（上游只实现了 WPS COM 路径），需要 Windows + WPS 或手动用 LibreOffice 打开项目对应模板。
 - 项目 JSON 本身在任何平台都可编辑、可 `session status` 查看，导出是唯一平台差异。
 - 上游 `export` 只实现了 WPS COM 分支，mac 上直接导出会报 `WPS COM 自动化不可用`；本机用本地补丁（python-docx + soffice）绕过，仅 writer 可用。补丁与重打方式见 [references/mac-export-fallback.md](references/mac-export-fallback.md)；重装或重建 venv 后必须重打。

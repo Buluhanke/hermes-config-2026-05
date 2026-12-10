@@ -28,3 +28,4 @@ cli-anything-wps --json --project p.json export render out.pdf -p pdf
 
 - 补丁绑定安装路径；重装/重建 venv 后必须重打，函数可从当前已安装包复制。
 - 这是 writer 单应用下的局部解，不是上游支持；别在文档里宣称 mac 原生支持 pptx/calc 导出。
+- 只渲染 heading/paragraph/list/table/page_break：`image` 等无 text 的元素、样式/分栏等排版信息会被丢掉，导出后 PDF 里没有图片、版面可能简化。含图片或复杂排版的文档不要走这条（用 Windows + WPS COM 或 officecli），导出后用 read_file 抽取核对正文与页数，不要只看 file_size 认为成功。
