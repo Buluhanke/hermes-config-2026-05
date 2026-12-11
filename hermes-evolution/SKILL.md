@@ -366,6 +366,7 @@ Layer 3: browser_exec
 ## 版本迁移与技术增量（指针）
 
 - Hermes v0.23.0 起旧 `browser_*` 工具全删、只剩 `browser_exec`；盘点迁移清单与 WebMCP / UI-Venus / ARISE / Anchor / MetaAct 等 2026-11 研究结论见 `references/browser-agent-research-2026.md`。写自动化 skill 时勿再引用旧工具名。
+- 最新稳定版 **v1.0.2（2026-12-10/11，GitHub latest）**：全平台 desktop 构建补齐（macOS/Windows/Linux、MS Store、Docker、CLI 同版自更新），本窗口完整 curated notes 随 v1.1.0。v0.23.x 历史纪律（零绑定、`browser_exec` 唯一浏览器工具）不变。
 - 新工具可用性（browser-use / Camofox / cua-driver 等）与自改进框架细节见 `references/self-improvement-frameworks-2026.md` 和 `references/browser-agent-research-2026.md`，SKILL.md 不重复流水账。
 
 ## 每日进化前置自检
@@ -581,3 +582,22 @@ Jarvis 启动脚本：`~/.hermes/scripts/jarvis_start.sh`（4 步自检）
 **L3 本轮新增规则**：⑥ 采纳门必须带回放成本预算，接受少量安全误拒换取零不安全采纳（EvoSkillQA 11 vs 2 次调用）；⑦ solver 进化时验证器也要共进化，且更新过一次性门切片（Verification Plateau）；⑧ 高方差下多候选改动用随机 on/off 联合池，别逐条打分（O(K)→O(1)）；⑨ lookahead/联合评估能省钱，但必须同时报 held-out 与 held-in，别只报省掉的成本。
 
 **本轮落地/未落地**：双方向均走完。已落地：8 条知识落库（1614–1621）+ 10 条 tags 修复 + SKILL.md 固化 + b_paper 断根复核（delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
+
+---
+
+## 2026-12-11 每日进化（cron 双方向实测）
+
+> 前置自检：`fallback_providers: []`、无 `fallback_model`（零绑定铁律符合）；Gateway `state=running` PID 29848、日志 23:00:18 vs 当前（活）。改库前备份 `memory_store.db.bak-20261211-2300`（6,266,880 bytes）。
+
+**方向一 · 新知识 5 条**（全过 `fact_gate` score 71、DB probe 相似度 ≤0.085、无近重复）→ SQLite 直连落库 **fact_id 1626–1630，库 643→648**，ID 均 integer、`keywords:` 前缀齐全、FTS 实测可召回（`HarnessWeaver`→rowid 1626）。要点：
+- **HarnessWeaver (2612.16328, 12-10)**：无需训练参数的两时间尺度自进化——task-time 在 typed Living Pool 里路由 executor+组件，round 间按失败机制提议 model/harness/联合修订。first-encounter macro 31.5%→56.8%（+25.3），超 ACE 默认 9B 执行器 17.7 点；Full > Harness-only > Model-only（ALFWorld 58.6/81.4、Omni-MATH 55.0/65.0），Omni-MATH 在线 token -65.5%/-21.9%。**适配单元是"模型+harness 组合"，不是组件**。
+- **RSI-Exam 1.0 (2612.12838, 12-08)**：80 题研究任务（35 公开/45 私有，6 领域），12h 预算，hidden 输入独立验证器；19 个 model-harness 系统最强 GPT-6.2 Astra+Codex 48.7/100（起点 0、参考 60、天花板 100）。**全部系统 hidden<visible**，下降最小的是 Claude 系列；更强系统从最强提交仍能改很多题，弱系统很少。rsi-exam.ai。
+- **Forth-and-Back (2612.12383, 12-08)**：逐步回溯归因失败（backward stepwise tracing）来修技能/蒸馏失败经验，胜轨迹只蒸馏或整体分析失败的做法。+10.3 点 WebArena-Verified、+12.0/+7.9 AppWorld task/scenario；github.com/plusnli/Forth-and-Back（1 star，早期）。
+- **Self-Regression-Test (2611.36802, 11-27)**：给每个技能一个版本化回归套件当 partial contract（outcome/trace/negative predicate + severity），编辑前逐条过，controller 决定 commit / 限界修复 / 回滚；4 operator×3 benchmark 保留精度 +8.3–11.4 点、代价 0.8–1.5 点、~14% 开销；独立审计 F1 0.90（600 更新）/0.85（150 自然更新），hidden 改写 90.3% vs 快照精确 71.0%；持久套件 vs 同预算重生成，侵蚀 -1.6 点。
+- **Hermes v1.0.2（2026-12-10/11，GitHub latest）**：修补版补齐 v1.0.1 漏的全平台 desktop 构建（macOS .dmg/.zip、Windows x64/arm64/universal、Linux x64/arm64 AppImage、MS Store、Docker、CLI），全部与 CLI 同版并自更新；本窗口完整 curated notes 随 v1.1.0 发布。
+
+**方向二 · 冗余/断根（本轮零垃圾）**：审计 358 skill、结晶垃圾 0、无描述 0、`without_keywords` 0、埋藏事实 0；6 组重复仍全是 ui-ux-pro-max 工具双目录（保留，非冗余）；2 个极小文件为合法 stub。复核 `b_paper()` 连跑两次 facts **643→643→643**（delta 0，断根持续有效），产物落 `knowledge/arxiv/2026-12-11.md`（8 篇），不写 fact_store。今日 arXiv 12-10–12 区间检索为空不影响断根判断（产物已生成）。
+
+**L3 本轮新增规则**：⑩ 技能升级要带**版本化回归合同**（outcome/trace/negative predicate + severity + commit/限界修复/回滚 控制器），编辑前跑套件并保留父本（SRT +8.3–11.4、代价 0.8–1.5、14% 开销；持久套件比同预算重生成侵蚀低 1.6 点）；⑪ 失败修复要**逐步回溯归因**，先定位失败步再改技能/动作，整体看失败会漏根因（Forth-and-Back +10.3/+12.0/+7.9）；⑫ 进化收益必须在 **hidden/未见输入**上验证，报 visible-vs-hidden 差与最强基线，别只报可见分数（RSI-Exam 19 系统全 hidden<visible，最强 48.7/100）；⑬ 评估单元可直接是"模型+harness 组合"——task-time 路由 + 轮间修订两时间尺度，收益与 token 省一起报（HarnessWeaver +25.3、tokens -65.5%/-21.9%）。
+
+**本轮落地/未落地**：双方向均走完。已落地：5 条知识落库（1626–1630）+ SKILL.md 固化 + b_paper 断根复核（delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
