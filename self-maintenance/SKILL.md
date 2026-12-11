@@ -24,6 +24,7 @@ pitfalls:
   - Skills 深度审计 SOP（2026-07-16 实测）：每次 skill 大规模安装后必须执行，防止伞包嵌套导致索引不到。检查 depth>2 违例：`find ~/.hermes/skills -mindepth 3 -name 'SKILL.md' | grep -v '/.hub/' | grep -v '/.curator_backups/' | wc -l`（应为 0）。找伞包目录：`find ~/.hermes/skills -mindepth 2 -maxdepth 2 -type d | while read d; do [ ! -f "${d}/SKILL.md" ] && echo "伞包: $d"; done`。伞包子 skill 提升：`mv ~/.hermes/skills/伞包/子skill ~/.hermes/skills/子skill`
   - gateway停了不知道 — 必须有cron定时检查
   - 只检查不修复 — 检查出来问题必须自动处理
+  - 静默 kill/重启用户正在用的常驻进程：12-11 dsh 强刷拉模型列表时 kill 旧进程(28632)再启动(31881)，18899 端口掉线后用户问"为什么自动重启"，误以为插件自更新（实际 reloadCount=0/reloadedAt=0/版本3.0.2未变）。修法：kill/重启前说明会重启实例、端口短暂断连、挂着的连接失效；强刷先确认用户要的是"重启"还是只"查列表"。
   - 任务中断后不恢复 — gateway重启后第一件事是恢复pending_tasks
   - ABCD学习产0条新知（已修正）：旧误判「INSERT列名错误导致静默失败」，实为FACTS_FROM_LOG静态列表已达饱和+ABCD运行结果从未被结构化解析。修法：重写batch_facts_from_log.py从orchestrator日志动态提取ABCD阶段结果（实测4条新fact/次，fact_store 97→121条）
   - CVE扫描5秒超时被截断（已修正）：cve_scan.py在orchestrator中Thread超时5秒截断→改用cve_lite.py+ orchestrator超时改为120秒
