@@ -601,3 +601,25 @@ Jarvis 启动脚本：`~/.hermes/scripts/jarvis_start.sh`（4 步自检）
 **L3 本轮新增规则**：⑩ 技能升级要带**版本化回归合同**（outcome/trace/negative predicate + severity + commit/限界修复/回滚 控制器），编辑前跑套件并保留父本（SRT +8.3–11.4、代价 0.8–1.5、14% 开销；持久套件比同预算重生成侵蚀低 1.6 点）；⑪ 失败修复要**逐步回溯归因**，先定位失败步再改技能/动作，整体看失败会漏根因（Forth-and-Back +10.3/+12.0/+7.9）；⑫ 进化收益必须在 **hidden/未见输入**上验证，报 visible-vs-hidden 差与最强基线，别只报可见分数（RSI-Exam 19 系统全 hidden<visible，最强 48.7/100）；⑬ 评估单元可直接是"模型+harness 组合"——task-time 路由 + 轮间修订两时间尺度，收益与 token 省一起报（HarnessWeaver +25.3、tokens -65.5%/-21.9%）。
 
 **本轮落地/未落地**：双方向均走完。已落地：5 条知识落库（1626–1630）+ SKILL.md 固化 + b_paper 断根复核（delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
+
+---
+
+## 2026-12-12 每日进化（cron 双方向实测）
+
+> 前置自检：`fallback_providers: []`、无 `fallback_model`（零绑定铁律符合）；Gateway `state=running` PID 29848、日志 23:00:15–23:00:21 有实时行（活）。改库前备份 `memory_store.db.bak-20261212-2300`（6,266,880 bytes）。
+
+**方向一 · 新知识 6 条**（全过 `fact_gate` score 71、DB probe 相似度 ≤0.081、无近重复）→ SQLite 直连落库 **fact_id 1633–1638，库 650→656**，ID 均 integer、tags 以 `keywords:` 开头、FTS 实测可召回（`skilttide`→rowid 1633）。要点：
+- **SKILLTIDE（2612.04441，12-02，腾讯生产实战）**：6 个月、1277 MAU/30 团队的 ML 平台 agent。技能缺陷任务占比 15.29%→3.05%（最近 3 个月）；零缺陷任务 68.75%→89.19%（6 周内），之后稳定在 87% 以上；10 工程师 1 周对比 mean repair effort -89.8%、生产确认修复率 >97%。三件套：evidence-based case construction（从多轮会话恢复任务边界、用执行记录判完成）、governed skill evolution（结构标准化 + 原因归因 + 局部修正）、continual evaluation（只读任务回放 + 状态变更任务从历史模拟 + 历史回归）。→ L4 生产落地 = 任务边界恢复 + 归因 + 抗衰减回放，数据飞轮靠发布后执行反哺。
+- **Demystifying the Autoresearch Harness（2611.28244，11-20）**：MLE-Bench/KernelBench、gpt-oss-120b/gpt-6-luna/gpt-6-sol，对 recency-truncation 基线做组件消融。context folding 在 6 设定全部最优、最高 +19.2%；**选择性丢弃长期不用的经验优于合并或升级为常驻规则**。MLEvolver：MLE-Bench Lite 72.7% 奖牌率、KernelBench L3 94% fast1，同推理预算下超 AIDE/OpenEvolve。→ 长程学习的上下文应"可逐条取回的原始记录"而非滚动摘要，技能库要会删。
+- **SC2SE / Learning Reusable Skills from Self-Correction（2612.03069，12-02）**：参数冻结、无 ground-truth，四 agent（解题/分步修正/技能演化/角色校准）协同；4 模型×5 数学数据集，学到技能使初始答案 ACC 比共享初始答案高 4.0 点，完整 SC2SE 修正后比最高基线高 11.2 点。角色校准在聚合前后检查技能是否适合 solver 角色。→ 无标签环境也能做技能进化，但要"修正先积累、技能后引导"的序 + 角色适配校验。
+- **SkillOpt-GDP / Reference-Free Skill-Based Self-Evolution（2612.13587，12-08）**：纯参考无关 pipeline（LLM critique + 生成 + 校验，无 verifier/评分表）。GDPval 加权 rubric 最高 +5.0 绝对点，迁移到未见 JobBench 最高 +4.3。GDPJudgeBench 显示：critique 质量决定候选是否有用，validation 决定是否保留 → **LLM 自验证是可扩展性瓶颈**。→ 无验证器场景必须先升级 critique 质量与校验复核，不能只加迭代轮数。
+- **DeltaHarness（2611.21688，11-16）**：execution-guided policy search，QHI 循环用观测到的响应更新运行时调度/物理计划并选实验，**独立确认面板负责策略替换**（防自我确认）。固定 dispatch 下修订后的 materialization policy 在一项视频剪辑任务 3 组新对上削减 complete-delivery latency 30.0%；held-out 较最优固定计划 -8.2%（一个 seed）、较初始提议 -4.6%（另一个）。→ 能执行的环境里用真实执行选策略，替换必须有独立确认。
+- **EvoSkill3D（2611.38648，11-28）**：1000 个重建任务、5 项基础建模技能（含多技能组合），几何反馈诊断；Actor-Evaluator-Evolver + 分层 Library-Tree-Graph 技能库（组织/复用/跨技能交互），并设 skill acquisition / cross-task transfer / multi-skill composition 三套协议。→ 技能库的层级结构与"组合"评测要点，可直接借为技能组织参考。
+
+**方向二 · 冗余/断根（本轮抓到回弹 6 条，非本 skill 生成器）**：审计初查 `without_keywords`=6（fact 1633–1638 即本轮直插，tags 写成 `research|keywords: ...`，审计要求 tags **以 `keywords:` 字面开头**）→ UPDATE 改成 `keywords: ... | orig_tags: research,...` 后归 0。备份已做。复核 `b_paper()` 连跑两次 facts **656→656→656**（delta 0，断根持续有效），产物落 `knowledge/arxiv/2026-12-12.md`（8 篇），不写 fact_store；`INSERT INTO facts` 仅 `active_learner.py`/`proactive_learn.py` 两处合法 + `_fts_trigram_upgrade.py`（迁移重建）。审计 357 skill、结晶垃圾 0、无描述 0、埋藏 0；6 组重复全是 ui-ux-pro-max 工具双目录（保留，非冗余）。教训：本轮不是生成器回弹，而是**我自己的插入格式不合审计口径**——tags 必须以 `keywords:` 开头，`research|keywords:` 这类前缀会被判无关键词（11-25 以来的同类教训本轮复发一次）。
+
+**L3 本轮新增规则**：⑭ 生产级技能进化要三件套——任务边界从多轮会话恢复、缺陷原因归因后局部修正、评估集抗衰减（只读回放 + 状态变更任务模拟 + 历史回归），否则线上数据飞轮会退化（SKILLTIDE 15.29%→3.05%、-89.8% 修复成本）。⑮ 无 ground-truth 的专业场景，先把 critique 质量与校验复核做扎实（SkillOpt-GDP +5.0/+4.3、LLM 自验证是瓶颈），再谈迭代轮数。⑯ 策略/调度类技能必须用真实执行选策略，且替换走独立确认面板（DeltaHarness -30.0% / held-out -8.2%/-4.6%），自我确认会虚高。
+
+**数据写入硬规则（本轮新增）**：cron 直连 SQLite 写 facts 时，① `fact_id` 用整数 `MAX+1`（字符串会 `datatype mismatch` 被吞）；② `tags` 必须**以 `keywords:` 开头**，其余放 `| orig_tags:`；③ 插入后立刻验证：`typeof(fact_id)='integer'`、`tags NOT LIKE 'keywords:%'` 计数为 0、FTS 能召回新 rowid；④ `hrr_vector`/vec 索引不在直连写入时生成（Ollama 已移除，`recall.py --reindex` 依赖 127.0.0.1:11434），故**关键词/FTS 路径是当前唯一召回通路**，写内容时要把关键词压进 tags 而非只依赖语义。
+
+**本轮落地/未落地**：双方向均走完。已落地：6 条知识落库（1633–1638）+ 6 条 tags 格式修复 + SKILL.md 固化（L3 ⑭–⑯ + 数据写入硬规则）+ b_paper 断根复核（delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
