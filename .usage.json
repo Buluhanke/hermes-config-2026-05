@@ -2671,7 +2671,7 @@
     "view_count": 0
   },
   "desktop-automation": {
-    "archived_at": null,
+    "archived_at": "2026-12-12T12:29:11.523245+00:00",
     "created_at": "2026-11-11T06:34:45.302510+00:00",
     "created_by": "agent",
     "first_seen_at": null,
@@ -2682,7 +2682,7 @@
     "patch_count": 6,
     "patch_generation": 6,
     "pinned": false,
-    "state": "stale",
+    "state": "archived",
     "use_count": 7,
     "view_count": 7
   },
@@ -5103,7 +5103,7 @@
     "patch_count": 1,
     "patch_generation": 1,
     "pinned": false,
-    "state": "active",
+    "state": "stale",
     "use_count": 2,
     "view_count": 2
   },
@@ -5220,7 +5220,7 @@
     "patch_count": 2,
     "patch_generation": 2,
     "pinned": false,
-    "state": "active",
+    "state": "stale",
     "use_count": 4,
     "view_count": 4
   },

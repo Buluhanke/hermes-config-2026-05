@@ -1,9 +1,9 @@
 {
-  "last_report_path": "/Users/aimac/.hermes/logs/curator/20261205-115923",
-  "last_run_at": "2026-12-05T11:59:23.982144+00:00",
-  "last_run_duration_seconds": 1.117977,
-  "last_run_summary": "auto: 1 archived, 1 reactivated; llm: skipped (consolidation off)",
+  "last_report_path": "/Users/aimac/.hermes/logs/curator/20261212-122910",
+  "last_run_at": "2026-12-12T12:29:10.898480+00:00",
+  "last_run_duration_seconds": 1.11531,
+  "last_run_summary": "auto: 2 marked stale, 1 archived; llm: skipped (consolidation off)",
   "last_run_summary_shown_at": "2026-12-05T11:59:23.982144+00:00",
   "paused": false,
-  "run_count": 17
+  "run_count": 18
 }
