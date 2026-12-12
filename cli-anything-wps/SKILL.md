@@ -178,6 +178,11 @@ cli-anything-wps
 - 项目 JSON 本身在任何平台都可编辑、可 `session status` 查看，导出是唯一平台差异。
 - 上游 `export` 只实现了 WPS COM 分支，mac 上直接导出会报 `WPS COM 自动化不可用`；本机用本地补丁（python-docx + soffice）绕过，仅 writer 可用。补丁与重打方式见 [references/mac-export-fallback.md](references/mac-export-fallback.md)；重装或重建 venv 后必须重打。
 
+## 坑
+
+- `document new -o x.docx` 会生成一个空壳文件（不是内容文档）：内容必须靠 `--project <json>` 写入，导出用 `export render`；别拿 .docx 后缀误以为 -o 就是输出。
+- `document open` 只接受项目的 JSON，不接受 .docx/.xlsx；改现有文件走 officecli，或先转成项目 JSON。
+
 ## 原理
 
 - Windows：`KWPS.Application` / `KET.Application` / `KWPP.Application` COM 接口（与 Office VBA 高度兼容）。
