@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.11
+version: 1.1.12
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -230,9 +230,11 @@ fact_store add:
 9. 排查 cron 404「Model 'X' not found」的根因：cron job 的 `model` 字段为 None 时走 `model.default`（`hermes config get model.default`），所以**默认模型下线会让所有无模型 cron 任务同日全灭**。2026-12-09 实测：`model.default=stealth/tinsel-alpha`（2026-12-05 用户显式设的交互默认）已从 Nous 目录下线，03:00 `每日全网自学`(0402667c05d7) 与 07:30 `主动学习-会话经验复盘`(3e6333259995) 两任务 404 失败。处置：不自动换模型（零绑定铁律 + 该默认值是用户本人指定、skill 明示「需更换先确认」），报告并让用户手动设新默认；可用 `hermes config get model.default` 确认当前值，再核模型是否在 Nous 目录（`hermes models list` 或 Nous Portal 控制台）。2026-12-10 已由用户改为 `upstage/solar-mini-4-5:free`，两条任务恢复（night-learning 03:10 ok、ai-patrol 09:00 ok 实测）。
 10. 审计技能文档里的已失效 API（2026-12-10 首次执行，命中 1 条真 stale）：v0.23.0 起 `browser_click/browser_navigate/browser_type/browser_snapshot` 全部移除，只能走 `browser_exec(code=...)`；v1.0.0 起 `hermes mcp install` 移除（改 add/enable/disable/list），`/reload-mcp`→`/reload mcp`。扫命令：`grep -RInE 'browser_(click|navigate|type|snapshot|fill_form|wait_for)\b|hermes mcp install|/reload-mcp' ~/.hermes/skills/*/SKILL.md`。命中时判断语境：历史/追溯（含 2026-05 式日期与「旧」字样）可留；在教做（当前路径/默认执行方式）立即改成现行。2026-12-10 实修：`humanization-engine` 第 32-36 行仍写 `browser_click() → _run_browser_command() → agent-browser CLI` 并标「待完成」，已改为 `browser_exec` + `cdp('Input.dispatchMouseEvent')` 逐点（先 `elementFromPoint`/`DOM.getBoxModel` 取坐标），2026-05-13 参照文件保留作历史。`hermes-evolution` 的迁移块属历史说明，保留。
 11. `fact_store` 工具不可用但数据库其实完好时，先判是 DB 损坏还是 MCP 进程挂了：`sqlite3 ~/.hermes/memory_store.db "PRAGMA integrity_check; SELECT COUNT(*) FROM facts;"` 能读 = DB 好，问题在 `mcp-server-memory` 进程（常是旧网关子进程未随新网关重启而死/持旧句柄）。DB 损坏时备份原文件 → `sqlite3 db ".recover" > r.sql` → 新库 `sqlite3 fixed.db < r.sql` → `INSERT INTO facts_fts(facts_fts) VALUES('rebuild')` 重建 trigram 索引（外内容 FTS，损坏多在 FTS 侧）→ 校验 `integrity_check=ok` + 条数 + 关键词命中 → 再替换原文件（保留 `.corrupt-<日期>` 备份），直连 SQLite 写/读即可；`fact_store` 工具要等网关重启后由新进程才恢复。2026-12-11 实修：memory_store.db 报 malformed，.recover 得 641 条、重建 FTS 后 ok，替换后直连写 2 条到 643；工具仍报错是因为 mcp-server-memory 未重启，待网关重启。
+12. 网关「did not restart running gateways」告警先用证据判真假，不要看到告警就重启（重启会杀掉正在跑的会话）：`curl 127.0.0.1:8642/health` 的 version == `git -C ~/.hermes/hermes-agent log -1 --format=%H`（v1.0.2 = 750c82d8c6）== `hermes --version`，且网关日志有实时收发（inbound → response ready 带时长），则告警属更新书记误报（checkout 无新 commit），跳过重启。只有 `/health` < HEAD 时才需重启（如 12-08 的 0.23.6 vs 1.0.0）。2026-12-12 实测：HEAD=750c82d8c6、/health=1.0.2、CLI=1.0.2，QQBot 22:00:53/22:03:05 两轮均 21.8s/46.6s 响应，判定误报，跳过。
 
 ## 版本历史
 
+- v1.1.12 (2026-12-12): 检查清单新增第 12 条——网关「did not restart running gateways」告警的判真假：/health == git HEAD == CLI 且日志有实时收发即为更新书记误报，跳过重启（重启会杀掉正在跑的会话）；只有 /health < HEAD 才需重启。实测 12-12：HEAD=750c82d8c6、/health=1.0.2、CLI=1.0.2，QQBot 22:00:53/22:03:05 两轮 21.8s/46.6s 响应，判定误报。
 - v1.0.0 (2026-10-23): 初始版本，定义 Search-First 进化协议
 - v1.1.1 (2026-11-24): 零绑定排查补防误判细则——auxiliary.fallback_chain、名字含 fallback 的非模型脚本、disabled 的 moa 预设均不在清理范围；判违规只认四样（fallback list / fallback_providers / cron pin / 自动切换进程脚本）。实测确认当前主模型零绑定全链路干净。
 - v1.1.2 (2026-11-25): 修正 cron 落库结论——fact_store 工具 add 仍只读，但 proactive_learn.write_facts 直连 SQLite 可用且可召回；修复 gate_check 用正则解析 JSON verdict 导致恒 False、主动学习每天 0 落库的 bug（已实测落库 fact_id=1438）。
