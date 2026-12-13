@@ -45,6 +45,7 @@ metadata:
 - 代理：mihomo v1.19.32 ARM64（或最新稳定，校验 SHA256）；TUN 用 gvisor，auto-route true，auto-redirect **false**（5.4 内核不支持），MTU 1400，DNS 127.0.0.1:1053，LAN→mihomo 转发；服务 `f50-mihomo`。先 TUN 关测，再开；别照抄 sipa_eth8。
 - UFI-TOOLS：/data 留 ~282MiB；高级功能/插件常需 root/特权，失败别硬刷，转 B/C。猫猫 TProxy 端口：HTTP 7890/SOCKS 7891/Mixed 7892/TProxy 7895/DNS 1053/控制 7788；订阅只接受公网 HTTP/HTTPS 无账号密码；Dashboard 7788/ui，secret 自己设。
 - 硬件限制：F50 单 Wi-Fi 电台、2.4/5G 只能同时开一个、10 客户端、无网口（USB-C 数据/RNDIS-CDC-ECM；OpenWrt 6.18 + USB 网卡才有 host 模式）。所以“真 Wi-Fi 中继/802.1X”别指望 F50 单独稳定；F50+TR3000 更实用。
+- Android 系统 VPN 边界（2026-12-13 核验）：Cloudflare One Agent / Android VpnService 只按应用 UID 收入口径，F50 自己 app 流量进 tun；F50 热点/USB 共享给其他设备是内核 NAT + 另一路由表，不经过 VPN（Google 标热点共享走 VPN Infeasible/Won't Fix）。所以不能说“开了就翻墙”——热点场景用 Clash/mihomo TProxy，验证要测热点下设备的出口 IP。
 - 广电卡：APN `cbnet`；F50 5G N1/N5/N8/N28/N41/N78，4G B1/B3/B5/B8/B34/B38，不支持 N79；实名个人流量卡，IoT 卡别拿来刷/代理。
 
 ## 2026 插卡版边界（2026-12-13 核验）
