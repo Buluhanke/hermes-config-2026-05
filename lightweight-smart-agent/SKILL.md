@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.12
+version: 1.1.13
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -232,9 +232,12 @@ fact_store add:
 11. `fact_store` 工具不可用但数据库其实完好时，先判是 DB 损坏还是 MCP 进程挂了：`sqlite3 ~/.hermes/memory_store.db "PRAGMA integrity_check; SELECT COUNT(*) FROM facts;"` 能读 = DB 好，问题在 `mcp-server-memory` 进程（常是旧网关子进程未随新网关重启而死/持旧句柄）。DB 损坏时备份原文件 → `sqlite3 db ".recover" > r.sql` → 新库 `sqlite3 fixed.db < r.sql` → `INSERT INTO facts_fts(facts_fts) VALUES('rebuild')` 重建 trigram 索引（外内容 FTS，损坏多在 FTS 侧）→ 校验 `integrity_check=ok` + 条数 + 关键词命中 → 再替换原文件（保留 `.corrupt-<日期>` 备份），直连 SQLite 写/读即可；`fact_store` 工具要等网关重启后由新进程才恢复。2026-12-11 实修：memory_store.db 报 malformed，.recover 得 641 条、重建 FTS 后 ok，替换后直连写 2 条到 643；工具仍报错是因为 mcp-server-memory 未重启，待网关重启。
 12. 网关「did not restart running gateways」告警先用证据判真假，不要看到告警就重启（重启会杀掉正在跑的会话）：`curl 127.0.0.1:8642/health` 的 version == `git -C ~/.hermes/hermes-agent log -1 --format=%H`（v1.0.2 = 750c82d8c6）== `hermes --version`，且网关日志有实时收发（inbound → response ready 带时长），则告警属更新书记误报（checkout 无新 commit），跳过重启。只有 `/health` < HEAD 时才需重启（如 12-08 的 0.23.6 vs 1.0.0）。2026-12-12 实测：HEAD=750c82d8c6、/health=1.0.2、CLI=1.0.2，QQBot 22:00:53/22:03:05 两轮均 21.8s/46.6s 响应，判定误报，跳过。
 
+13. cron 里跑 `hermes update`：更新本身会完成（CLI/源码=新版、配置同步、`--check`=Up to date），但随后发 SIGUSR1 让网关**优雅重启并等本 cron 会话结束**才排空（#100179，cron 会话持有 session 导致 drain 阻塞）。cron 内无法直接重启网关：`hermes gateway restart` 被 guard 拒（"inside the gateway process"），update follow-up 报 `gateway_restart did not finish`。所以 cron 更新后的报告必须区分「CLI/源码已 1.0.3」与「网关仍 1.0.2、待本次会话结束后重启」，不要说已升级完成；下一轮先 `curl 127.0.0.1:8642/health`，=1.0.3 才算完成。2026-12-13 实测：两次 update 均如此（22:12 SIGUSR1 等待 cron 6ebb03722723），CLI=1.0.3 (0d1146454c1f)、网关=1.0.2 (29855) 仍在线收发；fact 1641 落库。
+14. 版本节奏：v1.0.3 (2026-12-12) 滚了 v1.0.2 后 ~372 PR / 1,660 commit，无破坏性变更（主要是桌面/更新器/语音与 Gemini Transcribe 等新增），v1.1.0 才发布 1.0.0–1.0.3 的完整说明版；canary 滚动中不升级。patch 版无存储层/持久化重构可更新，但网关重启照第 13 条处理。
+
 ## 版本历史
 
-- v1.1.12 (2026-12-12): 检查清单新增第 12 条——网关「did not restart running gateways」告警的判真假：/health == git HEAD == CLI 且日志有实时收发即为更新书记误报，跳过重启（重启会杀掉正在跑的会话）；只有 /health < HEAD 才需重启。实测 12-12：HEAD=750c82d8c6、/health=1.0.2、CLI=1.0.2，QQBot 22:00:53/22:03:05 两轮 21.8s/46.6s 响应，判定误报。
+- v1.1.13 (2026-12-13): 检查清单新增第 13 条——cron 内 `hermes update` 的真实行为：更新会完成（CLI/源码=1.0.3、配置同步），但网关重启被 SIGUSR1 优雅排空延到本 cron 会话结束（#100179），`hermes gateway restart` 在 cron 内被 guard 拒，follow-up 报 did not finish。报告须分开说「CLI 已升级」与「网关待重启」，下一轮先 /health 复验；2026-12-13 实测 CLI=1.0.3 (0d1146454c1f)、网关=1.0.2 (29855) 待重启，fact 1641 落库。新增第 14 条版本节奏（v1.0.3 372 PR 无破坏性变更，v1.1.0 才发完整说明）。
 - v1.0.0 (2026-10-23): 初始版本，定义 Search-First 进化协议
 - v1.1.1 (2026-11-24): 零绑定排查补防误判细则——auxiliary.fallback_chain、名字含 fallback 的非模型脚本、disabled 的 moa 预设均不在清理范围；判违规只认四样（fallback list / fallback_providers / cron pin / 自动切换进程脚本）。实测确认当前主模型零绑定全链路干净。
 - v1.1.2 (2026-11-25): 修正 cron 落库结论——fact_store 工具 add 仍只读，但 proactive_learn.write_facts 直连 SQLite 可用且可召回；修复 gate_check 用正则解析 JSON verdict 导致恒 False、主动学习每天 0 落库的 bug（已实测落库 fact_id=1438）。
