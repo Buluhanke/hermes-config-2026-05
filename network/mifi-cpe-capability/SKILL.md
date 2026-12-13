@@ -36,6 +36,25 @@ metadata:
 8. **若目标是让 CPE 本身拨 VPN 网关**：先确认网关在该 CPE 支持的协议上公网可达。Nested NAT 的私网 IPv4 + 仅有公网 IPv6 + 设备只支持 PPTP = 无路径（`pppd`/`pptpd` 装得上也白装）。先在网关侧 `ip -4 addr` 和 `ip route get 8.8.8.8` 看是不是私网，再决定要不要装服务端。
 9. **若目标是解除网速限制**：按 `references/speed-limit-diagnosis.md` 的顺序——先同路径对比测速 → 枚举本地限速开关 → 查远程管理/云控标志 → 查 WiFi 工作频段（双频硬件默认只开 2.4G 是「同卡手机快、CPE 慢」的常见设备侧原因）→ 最后才谈去控固件。开关全空且频段已最优时瓶颈在链路或套餐，不在设备，不要刷机。
 
+## F50 / MU300 实战快览（2026-12 核验）
+
+- 设备：ZTE F50 / MU300，展锐 UMS9620 / T760，Android 13，插卡版有 nano-SIM + TF 槽；eSIM 版没有实体卡。F50 Pro / MU3356 是不同固件，mu300-linux 不支持，别套 F50 教程。
+- 两种路：① 原厂 Android + UFI-TOOLS 全版（http://192.168.0.1:2333）+ 猫猫 TProxy 插件（mihomo/Clash.Meta，v9.0.0-20261115），做透明代理，不碰分区；② B09 降级 + Magisk Canary 28103 + TrustOS 补丁 + mu300-linux（v2026.12.08.1）OpenWrt 25.12.6 + LuCI，做完整路由器/中继；③ F50 做 5G 上游 + 开Wrt 旅行路由器（如 TR3000）做 Wi-Fi 中继/Clash，最稳。
+- 关键版本/坑：B09 是 root/OpenWrt 稳定基线；B16 常 ~10s 后掉 ADB、verifiedboot 仍绿，需降级 B09；B13/B15 也可能限制 ADB。B09 降级会清 Android 数据；先全分区备份（73-75 分区，含 userdata/GPT/misc/NV），不要用整包覆盖 nr_*/prodnv/miscdata 等校准/串号分区。
+- OpenWrt 安装：32GB 用 SD 卡（首次插入），64/128GB 常有尾部空闲；256GB 常 userdata 占满，需切 userdata（风险/会清数据）。写入 boot_b + misc，保留 Android 槽 A；失败 5 次自动回 Android；`mu300-next-boot android` 回切，pin 按 10s 恢复默认/5 次快按进 Android。内核 5.4 更稳；6.18 解锁 USB host/部分功能但早期约 1/20 挂起。
+- 代理：mihomo v1.19.32 ARM64（或最新稳定，校验 SHA256）；TUN 用 gvisor，auto-route true，auto-redirect **false**（5.4 内核不支持），MTU 1400，DNS 127.0.0.1:1053，LAN→mihomo 转发；服务 `f50-mihomo`。先 TUN 关测，再开；别照抄 sipa_eth8。
+- UFI-TOOLS：/data 留 ~282MiB；高级功能/插件常需 root/特权，失败别硬刷，转 B/C。猫猫 TProxy 端口：HTTP 7890/SOCKS 7891/Mixed 7892/TProxy 7895/DNS 1053/控制 7788；订阅只接受公网 HTTP/HTTPS 无账号密码；Dashboard 7788/ui，secret 自己设。
+- 硬件限制：F50 单 Wi-Fi 电台、2.4/5G 只能同时开一个、10 客户端、无网口（USB-C 数据/RNDIS-CDC-ECM；OpenWrt 6.18 + USB 网卡才有 host 模式）。所以“真 Wi-Fi 中继/802.1X”别指望 F50 单独稳定；F50+TR3000 更实用。
+- 广电卡：APN `cbnet`；F50 5G N1/N5/N8/N28/N41/N78，4G B1/B3/B5/B8/B34/B38，不支持 N79；实名个人流量卡，IoT 卡别拿来刷/代理。
+
+## 2026 插卡版边界（2026-12-13 核验）
+
+- 2026 年不改变 F50 硬件代际：F50/MU300 仍是 Unisoc T760 / UMS9620、Android 13、1 张 nano-SIM + 1 个 TF 槽、Wi-Fi 5、10 客户端。F50 Pro（Wi-Fi 6/X55/16 客户端，2026-12 新焕新）是另一台，mu300-linux/UFI-TOOLS F50 教程不适用；先看后台型号/芯片。
+- “2026 款”只是销售年份，不等于新代际或新固件。常见插卡版实测：F50SPV1.0.0B06（有 `usb_port` 页面，易开 ADB）、B08、B09（root/OpenWrt 稳定基线）、B15、B16（常 ~10s 后掉 ADB、需降 B09）。B09 不一定等于“是 2026 批次”；B09 只表示较新的降级基线。
+- 2026 插卡版的 SIM 只有一个（单卡单待），TF 槽不是第二卡；TF 槽用于 Linux/存储。若看到“外置双卡槽/双 SIM”，多半是 F50 Pro 或别的型号，先停。
+- 存储：32GB 无空闲，Linux 装 TF 卡最稳；64GB 常有约 32GiB 空闲，装内置 Linux 最省心；256GB 常 userdata 占满，需切 ~4GiB 并重建 FS（会清 Android 数据，风险高）。
+- mu300-linux 最新 release 有 v2026.12.09.1（pre-release）；明天装别抢预发布，优先用已实测的 v2026.11.02.1（B16→B09 实测）/v2026.10.11（256GB 实测），以 release 说明和你版本匹配为准。
+
 ## 二、ZTE Web 后台操作（复用已登录 CDP tab，不新建浏览器）
 
 - 在页面上下文里 `require(["service"], function(s){...})` 调 service 方法；登录类方法走 `goform_set_cmd_process`，读状态走 `goform_get_cmd_process?cmd=...&multi_data=1`。
