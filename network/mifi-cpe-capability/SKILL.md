@@ -1,7 +1,7 @@
 ---
 name: mifi-cpe-capability
 description: 5G CPE/随身WiFi 刷机、代理与限速能力判定。Use when 刷CPE/装代理/解限速
-version: 1.0.0
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 tags: [network, cpe, mifi, 5g, zte, flashing]
@@ -23,7 +23,7 @@ metadata:
 
 ## 一、Procedure：先判平台，再判能力
 
-1. **只读识别**：`ioreg -p IOUSB -l -w 0 | grep -iE '"idVendor"|"idProduct"|USB Product Name'` 拿 VID/PID；`ifconfig` 找 USB 网卡（如 en8=192.168.0.148），管理页通常是其网关 192.168.0.1。
+1. **只读识别 + USB 通道门槛**：`ioreg -p IOUSB -l -w 0 | grep -iE '"idVendor"|"idProduct"|USB Product Name'` 拿 VID/PID；`ifconfig` 找 USB 网卡（如 `en9=192.168.0.159/32`，默认路由经 `192.168.0.1`）。出现 ECM/RNDIS 网卡就说明 USB 数据链路已通，即使 `adb devices` 也可能没有设备——优先用 Web 后台，不要把“没有 ADB”误当“没连上”。若 `ioreg` 只有根设备、没有 `IOUSBHostInterface`，或日志出现 `provider is already opened for exclusive access by pid ...`，先定位并停掉占用该 USB 设备的后台进程（常见是 1688 自动化 Chrome），再重插/重连；用 `log show --last 10m --style compact --predicate 'eventMessage CONTAINS "exclusive access" OR eventMessage CONTAINS "F50"'` 找持有者。用户已确认是数据线时，**不要再建议换线/换端口**，直接查接口枚举与持有者。停掉自动化浏览器要保留 profile 并重开，不要销毁登录态。
 2. **读后台真实型号**：`curl -s http://<网关>/index.html`，再取 `js/config/config.js`，读 `DEVICE_MODEL` / `DEVICE` / `PRODUCT_TYPE`。型号名不等于平台：F40 后台 `DEVICE_MODEL` 是 `U25S`、`DEVICE: ufi/u20`。
 3. **列能力面**：从 `js/config/<DEVICE>/menu.js` 列可用页面（`#developer_options`、`#vpn_client` 等）；从 `js/service.js` grep 全部 `goformId` / `cmd`，判断有无 USB 调试、AT、telnet、ssh 指令。没有就是没有，别靠猜。
 4. **芯片平台定死刷机上限**：
@@ -40,7 +40,7 @@ metadata:
 
 - 设备：ZTE F50 / MU300，展锐 UMS9620 / T760，Android 13，插卡版有 nano-SIM + TF 槽；eSIM 版没有实体卡。F50 Pro / MU3356 是不同固件，mu300-linux 不支持，别套 F50 教程。
 - 两种路：① 原厂 Android + UFI-TOOLS 全版（http://192.168.0.1:2333）+ 猫猫 TProxy 插件（mihomo/Clash.Meta，v9.0.0-20261115），做透明代理，不碰分区；② B09 降级 + Magisk Canary 28103 + TrustOS 补丁 + mu300-linux（v2026.12.08.1）OpenWrt 25.12.6 + LuCI，做完整路由器/中继；③ F50 做 5G 上游 + 开Wrt 旅行路由器（如 TR3000）做 Wi-Fi 中继/Clash，最稳。
-- 关键版本/坑：B09 是 root/OpenWrt 稳定基线；B16 常 ~10s 后掉 ADB、verifiedboot 仍绿，需降级 B09；B13/B15 也可能限制 ADB。B09 降级会清 Android 数据；先全分区备份（73-75 分区，含 userdata/GPT/misc/NV），不要用整包覆盖 nr_*/prodnv/miscdata 等校准/串号分区。
+- 关键版本/坑：B09 是 root/OpenWrt 稳定基线；B16 常 ~10s 后掉 ADB、verifiedboot 仍绿，需降级 B09；B15 已实测不开 ADB——`#usb_port` 把 `usb_port_switch` 写成 1 后 `adb devices` 仍没有 F50，别重复点该页。B15 需要冷启动进入 FDL 再降级；B13 类似但未实测。B09 降级会清 Android 数据；先备份 GPT/boot/misc/NV（73-75 分区），`r all_lite` 不含 `userdata`，用户数据要单独 `read_part user_partition`；不要用整包覆盖 nr_*/prodnv/miscdata 等校准/串号分区。
 - OpenWrt 安装：32GB 用 SD 卡（首次插入），64/128GB 常有尾部空闲；256GB 常 userdata 占满，需切 userdata（风险/会清数据）。写入 boot_b + misc，保留 Android 槽 A；失败 5 次自动回 Android；`mu300-next-boot android` 回切，pin 按 10s 恢复默认/5 次快按进 Android。内核 5.4 更稳；6.18 解锁 USB host/部分功能但早期约 1/20 挂起。
 - 代理：mihomo v1.19.32 ARM64（或最新稳定，校验 SHA256）；TUN 用 gvisor，auto-route true，auto-redirect **false**（5.4 内核不支持），MTU 1400，DNS 127.0.0.1:1053，LAN→mihomo 转发；服务 `f50-mihomo`。先 TUN 关测，再开；别照抄 sipa_eth8。
 - UFI-TOOLS：/data 留 ~282MiB；高级功能/插件常需 root/特权，失败别硬刷，转 B/C。猫猫 TProxy 端口：HTTP 7890/SOCKS 7891/Mixed 7892/TProxy 7895/DNS 1053/控制 7788；订阅只接受公网 HTTP/HTTPS 无账号密码；Dashboard 7788/ui，secret 自己设。
@@ -48,12 +48,19 @@ metadata:
 - Android 系统 VPN 边界（2026-12-13 核验）：Cloudflare One Agent / Android VpnService 只按应用 UID 收入口径，F50 自己 app 流量进 tun；F50 热点/USB 共享给其他设备是内核 NAT + 另一路由表，不经过 VPN（Google 标热点共享走 VPN Infeasible/Won't Fix）。所以不能说“开了就翻墙”——热点场景用 Clash/mihomo TProxy，验证要测热点下设备的出口 IP。
 - 广电卡：APN `cbnet`；F50 5G N1/N5/N8/N28/N41/N78，4G B1/B3/B5/B8/B34/B38，不支持 N79；实名个人流量卡，IoT 卡别拿来刷/代理。
 
+### F50 B15 冷启动 FDL（spd_dump）与备份
+
+B15 的 `#usb_port` 只写 `usb_port_switch=1`，不开 `adbd`；`adb devices` 无 F50。软件 `REBOOT_DEVICE`/`SHUTDOWN_DEVICE` 也不进下载模式。必须**断电冷启动**：F50 已接 USB 但仍在正常系统时，`spd_dump` 只会等 `boot_diag/cali_diag/dl_diag`；拔掉连接 Mac 的 USB 线/电源 5 秒，再插回，工具在 60-90 秒内抓 FDL。若没插够/工具已超时，重新启动等候循环。
+
+等候/备份用 `scripts/f50-b15-backup-wait.sh <zte-f50-toolkit 根目录> [standard|manual]`：工具先等 FDL，再 `r all_lite`；lite 不含 `userdata`/cache/blackbox。B15 默认 `manual`：stock 路径会在 FDL2 处报 `FDL2: incompatible partition` 并可能 `usb_recv failed`，进程退出 0 也不等于成功——成功只认 `partition_list.xml` 出现。若出现该错误，不要继续写，切到手动 FDL2 序列（见 `references/f50-b15-coldboot.md`）：先 `exec_addr 0x65012f48`，再 `fdl fdl1-dl.bin 0x65000800`、`fdl fdl2-dl.bin 0xb4fffe00`，然后 `exec ... r all_lite reset`。该序列是 UMS9620 的 exec_addr 路径；先只读跑，确认能出 partition_list 再考虑 B09 写；写前仍必须有完整备份。要保 Android 用户数据，单独 `read_part user_partition` 并记录 SHA256。B09 写文件可能同时改 A/B 槽，写前后读回并核对 `misc`/active slot；不要盲目跑全量刷写脚本，`nr_*`/`prodnv`/`miscdata` 等校准/串号分区不得被整包覆盖。
+
 ## 2026 插卡版边界（2026-12-13 核验）
 
-- 2026 年不改变 F50 硬件代际：F50/MU300 仍是 Unisoc T760 / UMS9620、Android 13、1 张 nano-SIM + 1 个 TF 槽、Wi-Fi 5、10 客户端。F50 Pro（Wi-Fi 6/X55/16 客户端，2026-12 新焕新）是另一台，mu300-linux/UFI-TOOLS F50 教程不适用；先看后台型号/芯片。
-- “2026 款”只是销售年份，不等于新代际或新固件。常见插卡版实测：F50SPV1.0.0B06（有 `usb_port` 页面，易开 ADB）、B08、B09（root/OpenWrt 稳定基线）、B15、B16（常 ~10s 后掉 ADB、需降 B09）。B09 不一定等于“是 2026 批次”；B09 只表示较新的降级基线。
+- “2026 款”只定销售年份，不等于 F50/MU300 代际，更不等于可刷 mu300-linux。实测 2026 插卡版可暴露 `ufi/MU5002` / `DEVICE_MODEL: MU5120`、Web UI 标题“4G Hostless Modem”；这些字符串与 MU300/F50 的 `ufi/MU300` 壳不同，至少不应当把 mu300-linux/UFI-TOOLS F50 教程直接照搬。先读 `js/config/config.js` 的 `DEVICE`/`DEVICE_MODEL`/`PRODUCT_TYPE`，再判硬件/刷机支持。F50 Pro（Wi-Fi 6/X55/16 客户端）也另一台；三者不能用同一教程。
+- MU300/F50 平台常见插卡版实测：F50SPV1.0.0B06（有 `usb_port` 页面，易开 ADB）、B08、B09（root/OpenWrt 稳定基线）、B15、B16（常 ~10s 后掉 ADB、需降 B09）。B09 不一定等于“是 2026 批次”；B09 只表示较新的降级基线。
 - 2026 插卡版的 SIM 只有一个（单卡单待），TF 槽不是第二卡；TF 槽用于 Linux/存储。若看到“外置双卡槽/双 SIM”，多半是 F50 Pro 或别的型号，先停。
 - 存储：32GB 无空闲，Linux 装 TF 卡最稳；64GB 常有约 32GiB 空闲，装内置 Linux 最省心；256GB 常 userdata 占满，需切 ~4GiB 并重建 FS（会清 Android 数据，风险高）。
+- **stock 壳不等于可刷**：对 `ufi/MU5002`/`MU5120` 这类 2026 插卡版，Web 后台只露“登录密码/更新管理”，2333/7890/9090 无监听、`adb devices` 无设备；这不构成“不能刷”的最终结论，但**没有 root/ADB/可写口之前不能说能装 Clash**。先确认平台与调试口，再选 UFI/OpenWrt/放弃。
 - mu300-linux 最新 release 有 v2026.12.09.1（pre-release）；明天装别抢预发布，优先用已实测的 v2026.11.02.1（B16→B09 实测）/v2026.10.11（256GB 实测），以 release 说明和你版本匹配为准。
 
 ## 二、ZTE Web 后台操作（复用已登录 CDP tab，不新建浏览器）
@@ -64,6 +71,8 @@ metadata:
 - 在 `Runtime.evaluate` 里读 CGI 用**同步 `XMLHttpRequest`**（`x.open(url,false); x.send(); x.responseText`）。`fetch(...).then(x=>x.text())` 即便带 `awaitPromise` 也常返回 `{}`，会让你误判字段不存在；它消耗了整轮排查才发现值一直就在那里。
 - **登录态是单 tab 的**：`Page.reload` 或另开 tab 会丢 session。登录与后续操作放同一个脚本里连续做完。
 - JS 直接改 `input.value` 不触发 Knockout/React 绑定；用 CDP `Input.insertText` + 真实鼠标点击，让页面自己算加密和提交。
+- F50 默认管理密码 `admin`；`MAX_LOGIN_COUNT=5`，失败多次可能锁，先看机身贴纸/默认值再试，不要暴力尝试。
+- **隐藏页面不等于页面不存在**：手机壳 `/m/index.html` 只渲染部分菜单，`js/config/<DEVICE>/menu.js` 会列出完整 `hash`（如 `#usb_port`、`#network_debug`、`#diagnosis`、`#ota_update`、`#device_setting`、`#router_setting`）。先读菜单配置，再用完整 hash 试；若跳回 `#home`/`#change_password`，说明这个壳没暴露该页，别继续点或伪造。PC 版也可能重定向；以实际加载的 DOM/路由为准。
 - 首次登录跳 `#change_password` 向导（SSID + WiFi 密码 + 登录密码）；**恢复出厂不清除开发者选项密码**。
 
 ## 四、ZTE F40 网速慢的真实原因与双频同开（2026-11-29 实测）
@@ -136,5 +145,6 @@ metadata:
 - 「设备已连接」的页面状态不等于数据通道可用：必须 `curl --interface <USB网卡IP>` 实测出口，再判断是否需要切卡/APN。
 - 重置只清配置，不改变平台能力，也不清除开发者选项密码；刷机走不通时重置没有意义。
 - 向用户报结论前，把「设备本身能跑什么」和「接它的设备能跑什么」分开说清楚，避免让用户以为设备已翻墙。
+- 后台 `0 台无线设备` / `0bps` 只表示没 Wi-Fi 客户端/流量统计未更新；USB ECM 网卡已通也要能进管理页。先 `ping`/`curl` 网关、`ifconfig` 网卡，再谈设备故障。
 - 开发者选项的频段锁是可逆调优项，不是提速捷径：改完必须读回实际工作频段确认生效，无效就恢复原勾选状态，不要把半吊子设置留在设备上。
 - 判断「设备被限速」前必须做同路径对照测速（设备 USB 网卡 vs 另一条出口访问同一目标）；只测跨境站得到的慢速是链路瓶颈，不是设备限速。
