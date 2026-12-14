@@ -465,7 +465,7 @@ $ADB -s $D shell "su 0 chmod 644 /system/etc/init/adbtcp.rc; su 0 sync; su 0 mou
 
 ## App 界面自动化（刷课时 / 答题 / 填表）
 
-看页面 → dump 控件拿 bounds → `input tap` 的固定循环、引导页翻页、登录墙处理、输入框与重试次数陷阱、**H5/WebView 页 dump 拿不到控件时的切片 OCR 定位法**、政务业务审核闸门、长时挂机学习的屏幕常亮/轮询/随机人脸抓拍交接、原生考试页答题与看图题交接见 `references/app-ui-automation.md`。
+看页面 → dump 控件拿 bounds → `input tap` 的固定循环、引导页翻页、登录墙处理、输入框与重试次数陷阱、**H5/WebView 页 dump 拿不到控件时的切片 OCR 定位法**、**视频/课件播放页的播放/暂停判据与进度阅读**、政务业务审核闸门、长时挂机学习的屏幕常亮/轮询/随机人脸抓拍交接、原生考试页答题与看图题交接见 `references/app-ui-automation.md`。
 铁律：不主动索要密码；用户主动给出自己设备的凭据并要求代填时照做，密码值不落盘、不复述。
 
 **长任务实时盯屏铁律**：挂机学习/答题这类长时任务，禁止用单个长 `sleep 280` 阻塞完再看——脚本早就跑完却迟迟没发现＝浪费时间，用户明确不满过。正确做法：`terminal(background=True, notify=[完成标志性文字])` 事件驱动，完成瞬间就收到通知；或每 15–30 秒短轮询状态/完成标记文件。检测到终态（提交成功 / 去考试 / 学习完成 / 累积学时已满）当轮立刻推进下一步并向用户汇报，不空转、不中途分神做别的。
@@ -596,6 +596,8 @@ Hermes 的 shell 找不到 `adb`，但符号链接 `~/.local/bin/adb` 已存在 
 ### 16. 无线 adb 断了先别重连：USB 还在线就直接走 USB
 
 设备熄屏/休眠后无线 `adb connect` 可能报 `Network is unreachable`，但 `adb devices -l` 里 USB 那条往往仍是 `device`。此时别折腾重连或扫网段，直接给每条命令加 `-s <USB序列号>` 继续操作——无线只是通道，USB 一样能注入输入、截图、dump。任务收尾再视需要恢复无线。
+
+USB 那条本来就不在 `adb devices` 里时（线没插），让用户插一条 USB 后再 `adb devices` 取序列号；物理插线只能用户做，别用扫网段/反复 `connect` 代替。拿到序列号后全会话统一 `-s <序列号>`，比 DHCP IP 稳定，也不用再重 `tcpip`。
 
 ### 17. SmsForwarder v3.5.0 换包名后权限全丢（免 root 修复）
 v3.5.0 把包名从 com.idormy.sms.forwarder 改成 cn.ppps.forwarder，Android 运行时权限跟包名走，从旧版迁移后新包名所有权限 granted=false（READ_SMS/RECEIVE_SMS 等还带 AUTO_REVOKED），app 报权限不足——这不是需要 root，重新授权即可。
