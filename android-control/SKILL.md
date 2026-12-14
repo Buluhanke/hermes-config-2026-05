@@ -39,9 +39,9 @@ Mac mini M4 (macOS 26.5) 上通过 scrcpy 投屏控制 Android，支持 USB 有�
 | 设备 | 型号 | IP | USB调试端口 | scrcpy命令 | 备注 |
 |------|------|-----|------------|-----------|------|
 | 小米 MI 8 | dipper | 192.168.8.204 | 5555 | `~/scrcpy-phone` 选1 | Android 10, MIUI 12, FIRERPA lamda✅ |
-| 华为平板 MRX-W29 | HWMRX | 动态读取（WiFi 192.168.0.x） | 5555 | `~/scrcpy-phone` 选2 | Android 12 |
+| 华为平板 MRX-W29 | HWMRX | 动态读取（实测 192.168.8.248） | 5555 | `~/scrcpy-phone` 选2 | Android 12 |
 
-> Mac mini M4 有线网段 192.168.8.x，无线网段 192.168.0.x。无线 adb 走 WiFi 段，设备 IP 由 DHCP 分配、重启或换网就会变——**绝不把 IP 写死在脚本或命令里**：USB 还连着时用 `adb -s <USB序列号> shell ip route` 取 `src <IP>`；已无线连接时用 `adb devices -l` 里 model:MRX_W29 那条 `IP:端口`（解析规则见坑点 11）。
+> 实测：MI8 = 192.168.8.204、平板 = 192.168.8.248，本次都在 192.168.8.x 段；Mac 另有 192.168.0.x 口，但不要假设哪个是 WiFi 段——以设备 `ip route` 的 `src` 或 `adb devices -l` 的 transport 为准。设备 IP 由 DHCP 分配、重启或换网就会变——**绝不把 IP 写死在脚本或命令里**：USB 还连着时用 `adb -s <USB序列号> shell ip route` 取 `src <IP>`；已无线连接时用 `adb devices -l` 里 model:MRX_W29 那条 `IP:端口`（解析规则见坑点 11）。
 
 ### 统一入口脚本 ~/scrcpy-phone
 
@@ -175,7 +175,7 @@ scrcpy -s 192.168.8.204:5555 --turn-screen-off
 scrcpy -s 192.168.8.204:5555 -S   # -S 效果同 --turn-screen-off
 ```
 
-> ⚠️ Hermes 终端无图形上下文，scrcpy 必须在 Mac 的 Terminal.app / iTerm2 中执行，不能在 Hermes 工具里运行。
+> scrcpy 需要图形窗口：Hermes 前台终端直接跑会被工具拦住（尤其 `nohup ... &` 这种 shell 级后台包装）。用 `terminal(background=true, notify_on_complete=true)` 启动并重定向日志，等 5–10 秒看日志确认 `Device:`/`Renderer`，再 `pgrep -fl scrcpy` 查进程；窗口会在 Mac 上打开。
 
 ---
 
@@ -668,6 +668,18 @@ $ADB shell "su 0 sync"
 - 用完把默认 IME 切回原输入法：ADBKeyboard 是空 IME，用户自己在设备上手打会变差。
 
 ---
+
+### 22. scrcpy 设备断线就退出（exit 2），不自动重连
+
+日志出现 `WARN: Device disconnected` 后 scrcpy 结束（exit 2），`adb devices` 里 tcpip 条目可能仍是 `device`，但窗口已经关。不要凭 adb 状态判断“还连着”：先 `pgrep -fl scrcpy`，没有进程就用同一命令重启（带具体 `-s <transport>`）。需要长时间挂机/频繁断线才写重启循环（间隔 5–10 秒，带目标 transport，避免疯狂重连）；先查设备侧：重启、换网、睡眠都会让 tcpip transport 掉。
+
+### 23. 中继端口被旧进程占住，重启/重连不生效
+
+`~/pad-wireless.sh` 打印 started 但 `adb connect 127.0.0.1:15555` 仍 offline/失败、日志反复 `No route to host`：多半是旧 relay 进程没死还占着 15555，新实例绑定失败。先 `lsof -nP -iTCP:15555 -sTCP:LISTEN` 找到 PID → `kill <PID>` → 再 `bash ~/pad-wireless.sh` → 验证 `adb connect 127.0.0.1:15555` 后 `adb -s 127.0.0.1:15555 shell echo OK`。不要只重连、只 `adb kill-server`。
+
+### 24. MI8 unauthorized + 无 mDNS + ping 不通 = 需要手机侧操作，不是网段问题
+
+`adb devices` 显示 `d0b859af unauthorized`，`adb mdns services` 没有 `adb-d0b859af _adb._tcp`，`ping 192.168.8.204` 超时 → 手机可能关机、没开无线调试，或不在当前 Wi-Fi；USB 授权必须在手机上弹窗点「允许」，Mac 侧无法绕过。不要反复 `adb kill-server`/删 key 试（除非确认是旧 key 记住的拒绝）。让用户解锁手机、插 USB、点「允许」后再执行 `adb -s <USB> tcpip 5555` → `adb connect 192.168.8.204:5555` → 验证 `shell echo OK`；若手机已开无线调试但 IP 变，用 `adb mdns services` 或路由器 DHCP 列表找新 IP。
 
 ## 交管12123 学法减分
 
