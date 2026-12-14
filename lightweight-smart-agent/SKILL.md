@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.13
+version: 1.1.14
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -234,8 +234,11 @@ fact_store add:
 
 13. cron 里跑 `hermes update`：更新本身会完成（CLI/源码=新版、配置同步、`--check`=Up to date），但随后发 SIGUSR1 让网关**优雅重启并等本 cron 会话结束**才排空（#100179，cron 会话持有 session 导致 drain 阻塞）。cron 内无法直接重启网关：`hermes gateway restart` 被 guard 拒（"inside the gateway process"），update follow-up 报 `gateway_restart did not finish`。所以 cron 更新后的报告必须区分「CLI/源码已 1.0.3」与「网关仍 1.0.2、待本次会话结束后重启」，不要说已升级完成；下一轮先 `curl 127.0.0.1:8642/health`，=1.0.3 才算完成。2026-12-13 实测：两次 update 均如此（22:12 SIGUSR1 等待 cron 6ebb03722723），CLI=1.0.3 (0d1146454c1f)、网关=1.0.2 (29855) 仍在线收发；fact 1641 落库。
 14. 版本节奏：v1.0.3 (2026-12-12) 滚了 v1.0.2 后 ~372 PR / 1,660 commit，无破坏性变更（主要是桌面/更新器/语音与 Gemini Transcribe 等新增），v1.1.0 才发布 1.0.0–1.0.3 的完整说明版；canary 滚动中不升级。patch 版无存储层/持久化重构可更新，但网关重启照第 13 条处理。
+15. 更新检查被「过期锁」堵住的判据与处置：`hermes update --check` 报「a source update could not be finished automatically (6 attempts)」+「a source update is unfinished」时，先排除真更新：`git describe --tags`=最新 tag（v1.0.3=0d11464）、`git status` 干净、`ps aux | grep -i 'hermes.*update'` 无更新进程、`~/.hermes/.hermes-update-*.lock` 距今 >1 天且 `lsof <lock>` 无持有者——这不是卡死，是 2026-11-25 14:28 留下的两份过期锁（19 天旧）。处置：`rm` 那两个锁，重跑 `hermes update --check` 应变为「✓ Up to date with the latest release (stable v1.0.3 (0d1146454c1f))」。2026-12-14 实测：删锁后 check 结论正确（两条警告行仍残留但不影响结论）。反例：锁 <1h 或有进程持有则勿删——真更新途中删锁会让 CLI 启动/合并受损，先找更新进程等它结束。
 
 ## 版本历史
+
+- v1.1.14 (2026-12-14): 网关/CLI 均为 1.0.3 (0d11464)、`/health`=1.0.3——12-13 的「网关待重启」项已闭环（cron 会话结束后 SIGUSR1 优雅重启生效，29855 仍在线收发）；`hermes update --check` 因 11-25 两份过期锁（无持有者、19 天）报「source update unfinished」，已核验 clean tree + 无更新进程后删除锁，check 变 Up to date；新增第 15 条记录这条排障。skills check 3 项 update_available (1password/memento-flashcards/keras) 仍跳过不 `--force`。Skills over MCP PR #160962 仍 open（12-14 无新动），n8n 2.45+ 预览、Hermes 本机仍不支持，跟踪不安装；v1.0.4 仅有 rc.1–rc.4 / abandoned-rc.1 CI 标签（12-13），无 stable，维持 v1.0.3。
 
 - v1.1.13 (2026-12-13): 检查清单新增第 13 条——cron 内 `hermes update` 的真实行为：更新会完成（CLI/源码=1.0.3、配置同步），但网关重启被 SIGUSR1 优雅排空延到本 cron 会话结束（#100179），`hermes gateway restart` 在 cron 内被 guard 拒，follow-up 报 did not finish。报告须分开说「CLI 已升级」与「网关待重启」，下一轮先 /health 复验；2026-12-13 实测 CLI=1.0.3 (0d1146454c1f)、网关=1.0.2 (29855) 待重启，fact 1641 落库。新增第 14 条版本节奏（v1.0.3 372 PR 无破坏性变更，v1.1.0 才发完整说明）。
 - v1.0.0 (2026-10-23): 初始版本，定义 Search-First 进化协议
