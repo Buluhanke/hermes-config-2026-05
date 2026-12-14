@@ -1,7 +1,7 @@
 ---
 name: mifi-cpe-capability
 description: 5G CPE/随身WiFi 刷机、代理与限速能力判定。Use when 刷CPE/装代理/解限速
-version: 1.2.0
+version: 1.3.0
 author: Hermes Agent
 license: MIT
 tags: [network, cpe, mifi, 5g, zte, flashing]
@@ -76,7 +76,42 @@ B15 的 `#usb_port` 只写 `usb_port_switch=1`，不开 `adbd`；`adb devices` �
 - 2026 插卡版的 SIM 只有一个（单卡单待），TF 槽不是第二卡；TF 槽用于 Linux/存储。若看到“外置双卡槽/双 SIM”，多半是 F50 Pro 或别的型号，先停。
 - 存储：32GB 无空闲，Linux 装 TF 卡最稳；64GB 常有约 32GiB 空闲，装内置 Linux 最省心；256GB 常 userdata 占满，需切 ~4GiB 并重建 FS（会清 Android 数据，风险高）。
 - **stock 壳不等于可刷**：对 `ufi/MU5002`/`MU5120` 这类 2026 插卡版，Web 后台只露“登录密码/更新管理”，2333/7890/9090 无监听、`adb devices` 无设备；这不构成“不能刷”的最终结论，但**没有 root/ADB/可写口之前不能说能装 Clash**。先确认平台与调试口，再选 UFI/OpenWrt/放弃。
-- mu300-linux 最新 release 有 v2026.12.09.1（pre-release）；明天装别抢预发布，优先用已实测的 v2026.11.02.1（B16→B09 实测）/v2026.10.11（256GB 实测），以 release 说明和你版本匹配为准。
+- 装稳定版：用最新 stable release，预发布默认不装（安装器会问要不要装 beta，答 no）；只有特定问题必须旧内核/旧版本时才降级。
+
+## mu300-linux 安装：准备、无人值守与验证
+
+**先实测设备侧前提（别假设）**
+- `adb devices` 必须是 `device` 状态。F50 没有屏幕，USB 调试授权框无法点击——授权必须提前存在；看到 `unauthorized` 就是阻塞，不是该重试的问题（换电脑、换密钥都换不掉一个没有授权的无屏设备）。
+- 设备必须在 Android；已经装 Linux 就先回 Android（`mu300-next-boot android`，或重置孔快速按 5 次）。
+- 主机要 adb、python3、lz4、curl。安装器开跑会先自我更新到 GitHub（有更新就重启自己），离线场景设 `MU300_NO_SELF_UPDATE=1`，否则可能卡在更新环节。
+
+**设备链路探测（插一下就掉时，先分层再动手）**
+- 分两层采样，每 1 秒一行，别只看 `adb devices`：系统层 `ioreg -r -c IOUSBHostDevice | grep -c "ZTE\|Unisoc\|MU300"`（0 = Mac 那边一个都没看到），ADB 层 `adb devices` → `device` / `unauthorized` / `offline` / 空。
+- 读法：usb 有数、adb 空 = 设备在传输但没有 adbd 接口（USB 配置/模式切换、adbd 没起）→ 不是线问题，去查设备侧 USB 模式与 adbd；两层都 0 = 没插进去、线不带数据或口不供电。
+- 记录首次接触时的 `/proc/uptime`。< 60s = 抓到启动窗口（adbd/USB 配置在 boot 完成后才稳），别在这窗口跑备份/安装——下载镜像 + 写盘要十几分钟，窗口一关就一半成功。稳定门槛：连续 60–90 秒 `adb device` 且 uptime 持续增长，再开长任务。
+- 排障方向：出现即掉且 uptime 每次重置 = 重启循环（电源/固件），换线/换端口无用；uptime 上升却断链 = USB 运行中断（线/端口/供电），换数据线、给设备自适配器供电、直插 Mac 港、按 关机→插线→开机 顺序重试一次。`adb kill-server && adb start-server` 只治守护进程卡住，不治设备侧。
+
+**顺序**
+1. 备份：`tools/backup-device.sh`。它抓 prodnv、调制解调 NV/校验和启动链（含 IMEI）——这些没有通用固件能还原，丢了只会得到一个能开机但调制解调器坏的设备。放到非 scratch 的持久位置（scratch 默认 24h 会被清）。
+2. 只读探测：`./install.sh --check`，不写任何东西。看它报的空闲区与分区表：64GB 通常留 ~32GiB，32GB 没有，256GB 常被 userdata 占满；输出像第三种就停，别猜。
+3. 无人值守安装：**交互模式下环境变量不会回答问题**（每个问题都直接读 stdin），必须 `--answers FILE`（或 `MU300_NONINTERACTIVE=1`）。answers 模式下每题都要有对应变量，缺一个会以变量名中止，且不假设默认值。默认装预构建镜像（Wi-Fi/BT 固件和调制解调器用户态安装时从你的设备取，不能用别人的）；要自己编译用 `--build`（需要 docker）。
+4. 读 summary 再确认：它会列出要写的分区（`boot_b` 或 `boot_a`，再写 misc 里 32 字节；Android 分区不碰）和 boot chain 同步范围。这是唯一会改的地方，除非你走 shrink。
+5. 装完**实测**再下结论：`ssh ubuntu@192.168.77.1` 能登（U30 Air 78.1、V50 79.1）、`mu300-device` 识别对的型号、5G 能上网、热点能广播。只看到“安装成功”不算。
+
+**32GB / 256GB 的决策**
+- 32GB 无空闲 → 优先 SD 卡（≥700MiB，装好后标签 `mu300sd`，启动时总是优先它）。内置路径要缩 `userdata`：重写分区表并清掉 Android 全部数据，安装器还得让 Android 自己重置一次再接续事务——这条“缩盘→重置→接续”链路没在真机上验证过，默认走卡，只有用户明确要内置且接受全清时才走。
+- 256GB 常 userdata 占满 → 同上，风险更高，先问。
+- 锁定 bootloader 不阻断安装，但必须 patched TrustOS；没有的话装完会自动回 Android（不是砖）。
+
+**回滚**
+- `./uninstall.sh` 移除 Linux。
+- Linux 连续启动失败 5 次（可配 1-6）自动回 Android。
+- 重置孔按 10s 恢复本次发布的默认设置（密码回默认：OpenWrt root 空、Ubuntu ubuntu/ubuntu），旧设置用 `mu300-reset undo` 找回（文件、装过的包、VPN 设置保留）；快速按 5 次进 Android。
+
+### 坑
+- 无屏幕设备不要假设有可点的弹窗或屏幕；交互式授权这类前提先用 `adb devices` 实测状态，不要按“应该有授权”下结论。
+- 设备“出现一下就消失”别立刻认定没插好，也别只看 `adb devices`：分两层采样——系统层 `ioreg -r -c IOUSBHostDevice | grep -c "ZTE\|Unisoc\|MU300"`，ADB 层 `adb devices`（device / unauthorized / offline / 空），每 1 秒一行记录。usb 有计数而 adb 空 = 设备在传输但没暴露 adbd（USB 配置/模式变了或 adbd 没起），不是线问题；两层都是 0 = 没插到、线不带数据或口不供电。采样要足够久（至少 60–90 秒）再判：出现即掉且 `/proc/uptime` 每次都回到很小 = 重启循环（电源/固件，换线无用）；uptime 持续上升却断链 = USB 运行中断（线/端口/供电），换数据线、给设备自适配器供电、直插 Mac 港、按 关机→插线→开机 顺序重试一次。
+- 安装器开跑会先更新自己并重启进程，你之前改的本地文件或环境可能被覆盖；要定制就在更新之后改，或设 `MU300_NO_SELF_UPDATE=1`。
 
 ## 二、ZTE Web 后台操作（复用已登录 CDP tab，不新建浏览器）
 
@@ -164,3 +199,4 @@ B15 的 `#usb_port` 只写 `usb_port_switch=1`，不开 `adbd`；`adb devices` �
 - 后台 `0 台无线设备` / `0bps` 只表示没 Wi-Fi 客户端/流量统计未更新；USB ECM 网卡已通也要能进管理页。先 `ping`/`curl` 网关、`ifconfig` 网卡，再谈设备故障。
 - 开发者选项的频段锁是可逆调优项，不是提速捷径：改完必须读回实际工作频段确认生效，无效就恢复原勾选状态，不要把半吊子设置留在设备上。
 - 判断「设备被限速」前必须做同路径对照测速（设备 USB 网卡 vs 另一条出口访问同一目标）；只测跨境站得到的慢速是链路瓶颈，不是设备限速。
+- 无屏设备的操作指令必须落在真实控制面上：F50 没有屏幕，“点允许”“点应用”这类指令不可能执行——该写的是重置孔按法、Web 后台、物理按钮，或明确“这步需要你在设备上操作”。先确认控制面，再写步骤；别按有屏手机的流程交代。
