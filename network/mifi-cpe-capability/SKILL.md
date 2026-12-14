@@ -1,7 +1,7 @@
 ---
 name: mifi-cpe-capability
 description: 5G CPE/随身WiFi 刷机、代理与限速能力判定。Use when 刷CPE/装代理/解限速
-version: 1.1.0
+version: 1.2.0
 author: Hermes Agent
 license: MIT
 tags: [network, cpe, mifi, 5g, zte, flashing]
@@ -40,6 +40,7 @@ metadata:
 
 - 设备：ZTE F50 / MU300，展锐 UMS9620 / T760，Android 13，插卡版有 nano-SIM + TF 槽；eSIM 版没有实体卡。F50 Pro / MU3356 是不同固件，mu300-linux 不支持，别套 F50 教程。
 - 两种路：① 原厂 Android + UFI-TOOLS 全版（http://192.168.0.1:2333）+ 猫猫 TProxy 插件（mihomo/Clash.Meta，v9.0.0-20261115），做透明代理，不碰分区；② B09 降级 + Magisk Canary 28103 + TrustOS 补丁 + mu300-linux（v2026.12.08.1）OpenWrt 25.12.6 + LuCI，做完整路由器/中继；③ F50 做 5G 上游 + 开Wrt 旅行路由器（如 TR3000）做 Wi-Fi 中继/Clash，最稳。
+- **Clash 任务优先**：用户只说“给 F50 装 Clash/翻墙”，先走 route ①（原厂 Android + UFI-TOOLS 2333 + cat TProxy），不先刷 OpenWrt/不必 ADB 冷启动；B09 root/解 BL 也走 route ①。route ② 只在需要完整路由、USB host、硬 WAN/中继时。OpenWrt 是手段，不是“装 Clash”的前提。
 - 关键版本/坑：B09 是 root/OpenWrt 稳定基线；B16 常 ~10s 后掉 ADB、verifiedboot 仍绿，需降级 B09；B15 已实测不开 ADB——`#usb_port` 把 `usb_port_switch` 写成 1 后 `adb devices` 仍没有 F50，别重复点该页。B15 需要冷启动进入 FDL 再降级；B13 类似但未实测。B09 降级会清 Android 数据；先备份 GPT/boot/misc/NV（73-75 分区），`r all_lite` 不含 `userdata`，用户数据要单独 `read_part user_partition`；不要用整包覆盖 nr_*/prodnv/miscdata 等校准/串号分区。
 - OpenWrt 安装：32GB 用 SD 卡（首次插入），64/128GB 常有尾部空闲；256GB 常 userdata 占满，需切 userdata（风险/会清数据）。写入 boot_b + misc，保留 Android 槽 A；失败 5 次自动回 Android；`mu300-next-boot android` 回切，pin 按 10s 恢复默认/5 次快按进 Android。内核 5.4 更稳；6.18 解锁 USB host/部分功能但早期约 1/20 挂起。
 - 代理：mihomo v1.19.32 ARM64（或最新稳定，校验 SHA256）；TUN 用 gvisor，auto-route true，auto-redirect **false**（5.4 内核不支持），MTU 1400，DNS 127.0.0.1:1053，LAN→mihomo 转发；服务 `f50-mihomo`。先 TUN 关测，再开；别照抄 sipa_eth8。
@@ -47,6 +48,13 @@ metadata:
 - 硬件限制：F50 单 Wi-Fi 电台、2.4/5G 只能同时开一个、10 客户端、无网口（USB-C 数据/RNDIS-CDC-ECM；OpenWrt 6.18 + USB 网卡才有 host 模式）。所以“真 Wi-Fi 中继/802.1X”别指望 F50 单独稳定；F50+TR3000 更实用。
 - Android 系统 VPN 边界（2026-12-13 核验）：Cloudflare One Agent / Android VpnService 只按应用 UID 收入口径，F50 自己 app 流量进 tun；F50 热点/USB 共享给其他设备是内核 NAT + 另一路由表，不经过 VPN（Google 标热点共享走 VPN Infeasible/Won't Fix）。所以不能说“开了就翻墙”——热点场景用 Clash/mihomo TProxy，验证要测热点下设备的出口 IP。
 - 广电卡：APN `cbnet`；F50 5G N1/N5/N8/N28/N41/N78，4G B1/B3/B5/B8/B34/B38，不支持 N79；实名个人流量卡，IoT 卡别拿来刷/代理。
+
+### F50 Web 后台/ADB 现场定位（2026-12 实测）
+
+- PC 版 `http://192.168.0.1/index.html#others` 才有 USB 组：`USB上网协议`（自动/RNDIS/CDC-ECM，只是 USB 网络）、`文件共享`（打开/关闭，USB 开关，常已开）、`网络调试`（4G/5G 频段锁）。手机版 `/m/index.html` 只暴露 `联网设置`（APN）/Wi-Fi/其他（登录密码/更新），不暴露 USB/ADB 页；不要在手机版找。
+- Web 后台没有 ADB 开关。B09 root/解 BL 后 `adb devices` 仍可能无 F50：先 `文件共享` 打开（若已开）→ 重启/重插 → 开机立即 `adb devices`（窗口短）；仍不见，查硬件 USB 模式/ADB 开关（USB 口/背面），不要在 Web 后台找或重复刷 B09。
+- F50 默认管理密码 `admin`；`MAX_LOGIN_COUNT=5`，先贴纸/默认值再试。登录态单 tab：`Page.reload`/另开 tab 会丢 session，登录和操作放同一个 CDP tab/脚本。PC 版 `#others` 隐藏页/路由以实际 DOM 为准；手机版可能隐藏 USB 页。
+- B09 root/解 BL 后不走 FDL 冷启动；FDL 冷启动只给 B15/B16 降级或 OpenWrt 安装。B09 装 Clash 走 route ①/UFI-TOOLS 2333 或 ADB，不要按 B15 冷启动流程重试。
 
 ### F50 B15 冷启动 FDL（spd_dump）与备份
 

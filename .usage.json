@@ -2285,14 +2285,14 @@
     "created_by": null,
     "last_patched_at": "2026-10-17T03:50:35.917285+00:00",
     "last_reused_patch_generation": 1,
-    "last_used_at": "2026-11-29T12:26:15.938129+00:00",
-    "last_viewed_at": "2026-11-29T12:26:15.934814+00:00",
+    "last_used_at": "2026-12-14T08:45:23.304516+00:00",
+    "last_viewed_at": "2026-12-14T08:45:23.299290+00:00",
     "patch_count": 1,
     "patch_generation": 1,
     "pinned": false,
     "state": "active",
-    "use_count": 19,
-    "view_count": 19
+    "use_count": 20,
+    "view_count": 20
   },
   "browser-read-funnel": {
     "archived_at": null,
@@ -2361,15 +2361,15 @@
     "created_by": "agent",
     "first_seen_at": null,
     "last_patched_at": "2026-11-29T15:38:38.582091+00:00",
-    "last_reused_patch_generation": 8,
-    "last_used_at": "2026-11-29T15:37:49.127105+00:00",
-    "last_viewed_at": "2026-11-29T15:37:49.122644+00:00",
+    "last_reused_patch_generation": 11,
+    "last_used_at": "2026-12-14T09:02:58.966041+00:00",
+    "last_viewed_at": "2026-12-14T09:02:58.959116+00:00",
     "patch_count": 11,
     "patch_generation": 11,
     "pinned": false,
     "state": "active",
-    "use_count": 11,
-    "view_count": 11
+    "use_count": 12,
+    "view_count": 12
   },
   "claude-code": {
     "archived_at": null,
@@ -4029,16 +4029,16 @@
     "created_at": "2026-11-29T07:34:49.187728+00:00",
     "created_by": "agent",
     "first_seen_at": null,
-    "last_patched_at": "2026-12-14T08:06:20.358369+00:00",
-    "last_reused_patch_generation": 39,
-    "last_used_at": "2026-12-14T08:05:57.506588+00:00",
-    "last_viewed_at": "2026-12-14T08:05:57.502529+00:00",
-    "patch_count": 42,
-    "patch_generation": 42,
+    "last_patched_at": "2026-12-14T08:51:00.464600+00:00",
+    "last_reused_patch_generation": 45,
+    "last_used_at": "2026-12-14T09:02:58.967552+00:00",
+    "last_viewed_at": "2026-12-14T09:02:58.963236+00:00",
+    "patch_count": 45,
+    "patch_generation": 45,
     "pinned": false,
     "state": "active",
-    "use_count": 29,
-    "view_count": 29
+    "use_count": 33,
+    "view_count": 33
   },
   "ml-pipeline": {
     "archived_at": null,
@@ -4353,14 +4353,14 @@
     "first_seen_at": null,
     "last_patched_at": "2026-11-29T15:38:39.081384+00:00",
     "last_reused_patch_generation": 37,
-    "last_used_at": "2026-12-14T06:28:36.859457+00:00",
-    "last_viewed_at": "2026-12-14T06:28:36.856405+00:00",
+    "last_used_at": "2026-12-14T09:02:58.969330+00:00",
+    "last_viewed_at": "2026-12-14T09:02:58.964664+00:00",
     "patch_count": 37,
     "patch_generation": 37,
     "pinned": false,
     "state": "active",
-    "use_count": 37,
-    "view_count": 37
+    "use_count": 39,
+    "view_count": 39
   },
   "osascript-chrome-js": {
     "archived_at": "2026-10-17T09:10:36.727203+00:00",
