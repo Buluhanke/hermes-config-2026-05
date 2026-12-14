@@ -52,7 +52,14 @@ metadata:
 
 B15 的 `#usb_port` 只写 `usb_port_switch=1`，不开 `adbd`；`adb devices` 无 F50。软件 `REBOOT_DEVICE`/`SHUTDOWN_DEVICE` 也不进下载模式。必须**断电冷启动**：F50 已接 USB 但仍在正常系统时，`spd_dump` 只会等 `boot_diag/cali_diag/dl_diag`；拔掉连接 Mac 的 USB 线/电源 5 秒，再插回，工具在 60-90 秒内抓 FDL。若没插够/工具已超时，重新启动等候循环。
 
-等候/备份用 `scripts/f50-b15-backup-wait.sh <zte-f50-toolkit 根目录> [standard|manual]`：工具先等 FDL，再 `r all_lite`；lite 不含 `userdata`/cache/blackbox。B15 默认 `manual`：stock 路径会在 FDL2 处报 `FDL2: incompatible partition` 并可能 `usb_recv failed`，进程退出 0 也不等于成功——成功只认 `partition_list.xml` 出现。若出现该错误，不要继续写，切到手动 FDL2 序列（见 `references/f50-b15-coldboot.md`）：先 `exec_addr 0x65012f48`，再 `fdl fdl1-dl.bin 0x65000800`、`fdl fdl2-dl.bin 0xb4fffe00`，然后 `exec ... r all_lite reset`。该序列是 UMS9620 的 exec_addr 路径；先只读跑，确认能出 partition_list 再考虑 B09 写；写前仍必须有完整备份。要保 Android 用户数据，单独 `read_part user_partition` 并记录 SHA256。B09 写文件可能同时改 A/B 槽，写前后读回并核对 `misc`/active slot；不要盲目跑全量刷写脚本，`nr_*`/`prodnv`/`miscdata` 等校准/串号分区不得被整包覆盖。
+等候/备份用 `scripts/f50-b15-backup-wait.sh <zte-f50-toolkit 根目录> [standard|manual]`：工具先等 FDL，再 `partition_list partition_list.xml` + `r all_lite`；lite 不含 `userdata`/cache/blackbox。B15 默认 `manual`：stock 路径会在 FDL2 处报 `FDL2: incompatible partition` 并可能 `usb_recv failed`，进程退出 0 也不等于成功——`r all_lite` 本身不会生成 `partition_list.xml`，必须同一 FDL 会话先跑 `partition_list`，再核对清单和关键分区（`misc`/`boot_a`/`boot_b`/`super`/`metadata`/`uboot`/`teecfg`/`sml`/`trustos`/`vbmeta*`）齐全且非零；缺任何一个都重跑，不要用退出码代替。若出现 `FDL2: incompatible partition`，不要继续写，切到手动 FDL2 序列（见 `references/f50-b15-coldboot.md`）：先 `exec_addr 0x65012f48`，再 `fdl fdl1-dl.bin 0x65000800`、`fdl fdl2-dl.bin 0xb4fffe00`，然后 `exec ... partition_list partition_list.xml r all_lite reset`。该序列是 UMS9620 的 exec_addr 路径；先只读跑，确认清单和关键分区齐全再考虑 B09 写；写前仍必须有完整备份。单分区 `r user_partition ...` 也必须先 `partition_list`：不加载分区表时 FDL2 只读 0x8000（32KB），随后停在 `FDL2 >`，退出码 0 或 0B 文件都不能当成功；读取会话末尾加 `reset`/`poweroff` 退出，不要留交互等待。要保 Android 用户数据，单独 `read_part user_partition` 并记录 SHA256；lite 备份观察值约 45 个文件/4.8G（以 GPT 为准）不含 userdata，scratch 默认 24 小时清理，备份要先移到非 scratch 持久位置。B09 写文件可能同时改 A/B 槽，写前后读回并核对 `misc`/active slot；不要盲目跑全量刷写脚本，`nr_*`/`prodnv`/`miscdata` 等校准/串号分区不得被整包覆盖。
+
+### F50 B09 降级 ROM：下载、白名单与写法
+
+- 固件包：`dikeckaan/zte-f50-toolkit` release `releasev1` 的 `f50-downgrade-unlock-modempatch.zip`（1,022,678,668 bytes；SHA256 `33cfc91eb96f67f49d5b722aaf06c7ccb5ead534f38f896191a72e22c18c1af7`）。GitHub release CDN 会让 `wget -c`/`curl` 在约 923MB 后静止；用 `aria2c -x16 -s16 -k1M --continue=true` 补完，再核 SHA256。不得用未校验的包写分区。
+- 解包后 `zte-f50-b09/` 含 39 个 `.bin`；可安全写入的是 35 个 A/B 镜像（`super`、`metadata`、`nr_modem/a-b`、`nr_phy/a-b`、`pm_sys/a-b`、`dtbo/a-b`、`vendor_boot/a-b`、`boot/a-b`、6 组 `vbmeta_*`、`teecfg/a-b`、`sml/a-b`、`trustos/a-b`、`uboot/a-b`、`misc`）。**不得写入** `splloader.bin`、`miscdata.bin`、`common_rs1_a.bin`、`ztepersist.bin`——这些是加载器/校准/串号/持久化数据，B15 备份里已有，整包覆盖会破坏设备。
+- 顺序：`super` → `metadata` → 调制解调/电波/电源/DTBO/vendor_boot/boot → 6 组 vbmeta → teecfg/sml/trustos/uboot → `misc` 最后；每组 A/B 都写，`misc` 后 `set_active a` 再 `reset`。A/B 可能成对写入，写完用 GPT 偏移读回核对。`reset` 后 USB 常断开；不要只看 `ioreg` 判断设备没起来，用网页/扫描确认。
+- 不要直接跑 `flash-b09-mac.sh`：它会写目录里除 userdata/cache/blackbox 外的全部 `.bin`，会覆盖上述 4 个保护文件。用 `scripts/f50-b09-flash-safe.sh <ROM 目录> --list` 先看白名单，再 `--flash`；脚本内置排除清单，避免整包覆盖。脚本首次执行前仍以备份/GPT/A/B 核对为前提。
 
 ## 2026 插卡版边界（2026-12-13 核验）
 
@@ -141,6 +148,7 @@ B15 的 `#usb_port` 只写 `usb_port_switch=1`，不开 `adbd`；`adb devices` �
 - 动手顺序固定：判平台 → 判订阅协议与设备 VPN 协议兼容 → 判网关公网可达 → 最后才装服务端。反过来做会在不可行方案上耗掉大量步骤。
 - 不要按商品名判平台，要按后台 `DEVICE_MODEL` + 主芯片丝印判；同名系列可能跨芯片平台。
 - `/cgi-bin/luci` 返回 `{"result":"failure"}` 是伪装端点，**不代表真 OpenWrt**，别据此判断可刷。
+- CPE LAN 与上游路由器常相邻/冲突：F50 可能在 `192.168.0.1`，上游 GL.iNet 在 `192.168.8.1`；看到 LuCI/`GL-BE6500` 页面不等于 F50 后台。先读 `DEVICE_MODEL`/`DEVICE`（F50 2026 插卡版常为 `ufi/MU5002`/`MU5120`、“4G Hostless Modem”）再下结论；不要把上游路由器当 CPE 已重启成功。
 - 开发者选项有密码保护，但解锁后往往只有频段锁与日志导出，**没有 USB 调试 / AT / root 开关**；解锁成功 ≠ 能刷机。
 - 「设备已连接」的页面状态不等于数据通道可用：必须 `curl --interface <USB网卡IP>` 实测出口，再判断是否需要切卡/APN。
 - 重置只清配置，不改变平台能力，也不清除开发者选项密码；刷机走不通时重置没有意义。

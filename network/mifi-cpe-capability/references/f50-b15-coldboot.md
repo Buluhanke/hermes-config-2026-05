@@ -32,14 +32,14 @@ cd "$TOOLKIT/mac-f50/vendor"
   exec_addr 0x65012f48 \
   fdl fdl1-dl.bin 0x65000800 \
   fdl fdl2-dl.bin 0xb4fffe00 \
-  exec path <OUT> r all_lite reset
+  exec path <OUT> partition_list partition_list.xml r all_lite reset
 ```
 
-成功标志是 `<OUT>/partition_list.xml` 出现；不是命令返回 `0`。`standard` 模式只在确认不触发 FDL2 不兼容时用。
+成功标志是 `<OUT>/partition_list.xml` **且** 关键分区齐全；`partition_list` 是独立命令，`r all_lite` 只写分区文件，不会自己生成清单。手动序列要写 `... partition_list partition_list.xml r all_lite reset`，或先单独跑 `partition_list`；退出 0 仍不算成功。`standard` 模式只在确认不触发 FDL2 不兼容时用。
 
 ### B15 的 FDL2 兼容陷阱
 
-B15 的 stock `--kickto 2` 路径可能输出 `FDL2: incompatible partition`，随后 `usb_recv failed`，甚至进程退出 0 但没有 `partition_list.xml`。这不是线/权限问题，是 stock FDL2 与 B15 分区表不匹配；不要在没有备份文件时继续写。手动序列用 `exec_addr 0x65012f48` 加载 UMS9620 专用 exec，再按 0x65000800 / 0xb4fffe00 装 fdl1/fdl2，最后 `exec ... r all_lite reset`。先只读跑；只有出现 `partition_list.xml` 才进入备份核对，写 B09 前仍需完整备份。若手动路径同样失败，停止，不要用全量刷写脚本硬撑。
+B15 的 stock `--kickto 2` 路径可能输出 `FDL2: incompatible partition`，随后 `usb_recv failed`，甚至进程退出 0 但没有 `partition_list.xml`。这不是线/权限问题，是 stock FDL2 与 B15 分区表不匹配；不要在没有备份文件时继续写。手动序列用 `exec_addr 0x65012f48` 加载 UMS9620 专用 exec，再按 0x65000800 / 0xb4fffe00 装 fdl1/fdl2，最后 `exec ... partition_list partition_list.xml r all_lite reset`。先只读跑；先生成清单并核对关键分区，写 B09 前仍需完整备份。若手动路径同样失败，停止，不要用全量刷写脚本硬撑。
 
 ## 2. 备份
 
@@ -47,6 +47,8 @@ B15 的 stock `--kickto 2` 路径可能输出 `FDL2: incompatible partition`，�
 - 备份前先读 GPT：`partition_list partition_list.xml`，检查分区名、偏移、大小和 A/B 成对关系。75 左右分区，`boot_a/b`、`super`、`misc`、`uboot`、`teecfg`、`sml`、`trustos`、`vbmeta*` 都要在清单里。
 - 只读备份应覆盖 GPT 两份、SPL 别名、boot/misc/uboot/teecfg/sml/trustos/vbmeta/modem/pm_sys 等；`nr_*`、`prodnv`、`miscdata`、`nv` 类校准/串号分区必须保留本机数据，不能用固件包里的同名 `.bin` 覆盖。
 - 若要保 Android 用户数据，单独读 `user_partition`：先用 GPT/`size_part` 拿真实起点与大小，再 `read_part user_partition 0 <bytes> user_partition.bin`；记录 SHA256。不要按“约 20 GB”自己写偏移。
+- `r all_lite` 备份核对：生成 `SHA256SUMS`（`find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS`）；观察值 45 个文件/4.8G（以 GPT/设备为准），`misc.bin`、`boot_a/b.bin`、`super.bin`、`metadata.bin`、`uboot_a/b.bin`、`teecfg_a/b.bin`、`sml_a/b.bin`、`trustos_a/b.bin`、`vbmeta*_a/b.bin` 必须存在且非零。备份若放在 scratch，24 小时后会被清理，移到 `~/Backups/...`。
+- B09 ROM 打包：`zte-f50-b09/` 含 39 个 `.bin`，安全写入 35 个；排除 `splloader.bin`、`miscdata.bin`、`common_rs1_a.bin`、`ztepersist.bin`。`flash-b09-mac.sh` 盲跑会覆盖这 4 个，不要用；改用 `scripts/f50-b09-flash-safe.sh`（35 文件白名单）。`misc` 最后，`set_active a`，再 `reset`。
 - `misc` 含 A/B 启动控制与恢复模式控制块；完整备份后再做任何写 `misc` 的操作，恢复时按 CRC/启动记录核对。
 
 ## 3. B09 写文件（先验证，后执行）
