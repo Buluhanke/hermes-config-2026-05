@@ -623,3 +623,25 @@ Jarvis 启动脚本：`~/.hermes/scripts/jarvis_start.sh`（4 步自检）
 **数据写入硬规则（本轮新增）**：cron 直连 SQLite 写 facts 时，① `fact_id` 用整数 `MAX+1`（字符串会 `datatype mismatch` 被吞）；② `tags` 必须**以 `keywords:` 开头**，其余放 `| orig_tags:`；③ 插入后立刻验证：`typeof(fact_id)='integer'`、`tags NOT LIKE 'keywords:%'` 计数为 0、FTS 能召回新 rowid；④ `hrr_vector`/vec 索引不在直连写入时生成（Ollama 已移除，`recall.py --reindex` 依赖 127.0.0.1:11434），故**关键词/FTS 路径是当前唯一召回通路**，写内容时要把关键词压进 tags 而非只依赖语义。⑤ cron 下多个任务并发写库（实证：22:0x 另一任务已插 fact 1641）——插入前必须**重读 MAX+1**、插入后重查 `bad_id`/`no_kw` 计数，别用轮间快照报 ID 段。
 
 **本轮落地/未落地**：双方向均走完。已落地：5 条知识落库（1642–1646：Robota-RSI / Remit / GameRecon / CoEvoDAgger / Temporal Skill Reuse）+ 1 条 tags 修复（1641 来自 22:0x 其他任务直插）+ 备份 20261213-230101 + SKILL.md 固化（L3 ⑰–⑳ + 数据写入硬规则 ⑤ 并发写入）+ b_paper 复核（664→664→664，delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
+
+---
+
+## 2026-12-14 每日进化（cron 双方向实测）
+
+> 前置自检：`fallback_providers: []`、无 `fallback_model`（零绑定铁律符合）；Gateway `state=running` PID 57391、`/health` 返 `{"status":"ok","version":"1.0.3"}`（活）。改库前备份 `memory_store.db.bak-20261214-2300`。本轮 6 条知识过 `fact_gate`（accept 3 条 score 71/53、review 2 条补数字后 71），落库 **fact_id 1651–1656，库 668→674**；备份已在 23:00 做。
+
+**方向一 · 新知识 6 条**（要点：）：
+- **What Makes an Agent Skill Effective?（2612.12725，12-09）**：1,728 次全日志运行的 leave-one-out 消融——技能把 SWE-bench Lite 解开率从 30.6% 拉到 88.9%（Haiku 4.5）、80.6% 到 100%（Sonnet 5），主要靠"指对该改的文件"；删任一一节顶到 pass 率变化 ≤6.9 点（12 任务分辨不了）；**有技能的弱模型胜过无技能的强模型**。→ L3 技能应是精准指针 + 短流程，别用长度堆能力；技能价值来自对文件/命令的准确引导。
+- **SkillMediator（2612.11838，12-06）**：三阶段防护——安装前 artifact 鉴定、调用时按当前任务授权、运行时拦截高影响动作（进程/写文件/装包/出网/读凭据/写记忆/委派）。攻击成功率 55%→10%，良性任务成功 89%（无防护 92%、静态最小权限 8% 但只完成 53% 良性任务），轨迹自适应攻击下升至 22%。→ 只做安装扫描不够，必须"用当前任务是否支持该动作"来判。
+- **SkillSplit（2612.07652，12-04）**：把技能拆成"核心功能 + 辅助操作"，核心可远程、辅助留本地。关掉核心访问 → 全部全任务完成增益消失、子目标分 -39.6%；开启核心 → 保留 98.5% 子目标分且卖方 CPU 降低。→ 技能若核心能力依赖远端服务，核心一关等于技能失效；自包含/本地可执行是硬约束。
+- **SELAS（2612.12551，12-08）**：元推理 agent 用 ground-truth 反馈诊断失败并蒸馏可迁移启发式，迭代精修律师撰写的技能；LEXam 召回 0.262→0.452、F1 0.161→0.349。→ 领域技能的升级路径是"失败诊断 + 启发式蒸馏"，不是改提示措辞。
+- **AgenticVBench Pro（2612.14340，12-09）**：53 个真实后期制作任务（CapCut/DaVinci/Premiere/Kdenlive，GUI+CLI），对着客户交付的成片逐技能部分积分；12 个前沿编码 agent + 3 个内置视频 agent，最好在创作者/品牌视频上均分 0.39；盲测中专业编辑与自动评分排名一致（Spearman 0.97）。→ 长程 GUI 生产任务用部分积分 + 独立人类/专家对齐，纯 pass/fail 会低估并失去排序可信度。
+- **Hermes v1.0.4（2026-12-14，commit 3158e0779add）**：12-13 以来 ~146 PR、480 个非合并提交 / 1,353 变更文件（+59,788/−14,989）；本窗口新增"远程执行本机"开关、`security.require_https_downloads`（opt-out 纯 http npm 镜像）、配置写跨进程锁 + compare-and-set、插件自动更新默认开、desktop 更新后自重启。→ 本机已拉 v1.0.4 源码，网关/CLI 需交互重启后复验；改 config 走 `hermes config set`（CAS 锁已在）。
+
+**方向二 · 冗余/断根（本轮零垃圾）**：审计 357 skill、结晶垃圾 0、无描述 0、`without_keywords` 0、埋藏事实 0；6 组重复全是 ui-ux-pro-max 工具双目录（保留，非冗余）；2 个极小文件为合法 stub。复核 `b_paper()` 连跑两次 facts **674→674→674**（delta 0，断根持续有效），产物落 `knowledge/arxiv/2026-12-14.md`（8 篇），不写 fact_store。`INSERT INTO facts` 仅 `active_learner.py`/`proactive_learn.py` 两处合法 + `_fts_trigram_upgrade.py` 迁移重建。本轮发现 1650 是 22:0x 另一任务直插的 Hermes v1.0.3 记录、tags 无 `keywords:` 前缀 → 补前缀后归 0（非本 skill 生成器回弹）。
+
+**L3 本轮新增规则**：㉑ 技能要短且指路准——1,728 运行消融显示增益主要来自"指对文件/命令"，单节删除 ≤6.9 点，弱模型+技能 > 强模型无技能（2612.12725）→ 别把通用流程塞进技能，能指向就指向。㉒ 技能的核心能力必须本地可执行或明确自包含，核心一关全任务增益归零、子目标 -39.6%（SkillSplit）→ 远端托管技能要证明 98.5% 保留与成本收益。㉓ 安全走三阶段（装前鉴定 / 调时授权 / 运行时按任务授权拦截），只装扫描不够：55%→10%、良性 89%、自适应 22%（SkillMediator）；规则扫描单独仅 56.8% 检出（Sentinel）。㉔ 长程 GUI/生产任务评估用部分积分 + 独立人类对齐（53 任务、Spearman 0.97、最好 0.39），纯 pass/fail 会低估且不可信。㉕ 技能分发要区分核心逻辑与辅助操作：核心可服务化、辅助留本地，既保护知识又降 CPU（保留 98.5%）。
+
+**数据写入硬规则（本轮复核，沿用 ⑤）**：⑥ 本轮 6 条直连写入后验证 `typeof(fact_id)='integer'` 0 异常、`tags NOT LIKE 'keywords:%'` = 0、FTS 可召回（`SkillMediator`→1、`ablation`→6）；插入前逐条重读 `MAX+1` 应对并发写入（本轮 1650 来自 22:0x 其他任务，轮间快照会报错 ID 段）。
+
+**本轮落地/未落地**：双方向均走完。已落地：6 条知识落库（1651–1656：skill 消融 / SkillMediator / SkillSplit / SELAS / AgenticVBench Pro / Hermes v1.0.4）+ 1 条 tags 修复（1650）+ 备份 20261214-2300 + SKILL.md 固化（L3 ㉑–㉕ + 硬规则 ⑥）+ b_paper 复核（674→674→674，delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
