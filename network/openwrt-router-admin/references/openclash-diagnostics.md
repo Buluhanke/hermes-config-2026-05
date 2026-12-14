@@ -27,7 +27,13 @@ a dead node, not a broken process or missing firewall rule.
    `<ip>:<port> i/o timeout` names the dead node. Compare with the group map from
    step 3.
 5. Check delay before switching: `curl -s -H "Authorization: Bearer $SEC"
-   "http://127.0.0.1:9090/proxies/<node>/delay?url=http://www.gstatic.com/generate_204&timeout=5000"`.
+   "http://127.0.0.1:9090/proxies/<node>/delay?testurl=http://www.gstatic.com/generate_204&timeout=5000"`.
+
+## When measurement itself fails
+
+If every `/proxies/<x>/delay` returns 503 or an error JSON, latency measurement is down, not the nodes: a URLTest group stays pinned to whatever it last picked and may sit on a node that cannot reach Cloudflare, so "auto" looks broken or suspiciously fixed. Read `/proxies/<group>` `now`, and treat automatic selection as unverified until one delay call succeeds. Also read `/proxies/GLOBAL` `now` — `DIRECT` there is a leak; PUT it to the URLTest group (runtime only; re-check after a restart, it may revert).
+
+Do not conclude "all nodes slow" from a measurement endpoint that is erroring for every target, and do not switch groups repeatedly chasing a number the core will not produce.
 
 ## Repair
 
