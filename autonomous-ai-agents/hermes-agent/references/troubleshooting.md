@@ -78,11 +78,22 @@ hermes update --check
 
 Recovery once the update PID is dead but state remains:
 1. Check `.cache/node-deps.lock` (and `.cache/node-deps.lock.guard`): if its `pid` is dead and no `node-deps.mjs` / `node-deps-heartbeat.mjs` process is running, delete both. This is the lock that freezes `Preparing Node dependencies…`.
-2. Confirm the PID in `.git/hermes-update.lock` is dead, then delete that lock — a dead owner means the marker is stale, not held.
+2. Confirm the PID in `.git/hermes-update.lock` is dead, then delete that lock — a dead owner means the marker is stale, not held. Prefer `lsof <lockfile>` over trusting the PID written inside it: the PID can be recycled by an unrelated process, and a live updater rewrites the file between your two checks.
 3. Delete `source-completion-pending` under `~/.hermes/installs/<install-key>/`; that file is what makes every launch print `a source update is unfinished`.
 4. In `~/.hermes/logs/update_receipts/`, set each `outcome: running` receipt with `finished_at: null` to `outcome: interrupted` plus a `finished_at` timestamp, and repoint `latest.json` at the newest receipt.
 5. Verify: `hermes --version` prints no warning and `hermes update --check` says `Up to date with the latest release`. A detached HEAD and already-current node_modules are fine — the code landed even if the completion tail never ran.
 6. Run `hermes gateway status` — require `Service definition matches the current Hermes install` and launchd supervision. A dead health endpoint alone is not proof the update failed.
+
+### Update applied but the build follow-up still fails ("Desktop app build owed: desktop dependencies failed")
+
+The code update can succeed while its post-update build tail fails; a failed tail re-arms `source-completion-pending`, so every launch then prints `a source update could not be finished automatically (N attempts)`. That warning is about the tail, not about the code — read the receipt before assuming nothing changed.
+
+1. Read the newest receipt in `~/.hermes/logs/update_receipts/`: `outcome`, `exit_code`, `stop_reason`, and the `followups` array. `outcome: success` plus a `build` follow-up means the checkout is at the new version and only the desktop build is owed.
+2. Confirm the code independently: `git -C ~/.hermes/hermes-agent rev-parse --short HEAD` must equal the receipt's `post_update.sha` (first 8 chars), and the GitHub releases API must show that tag as the latest stable.
+3. If a `build` follow-up failed, suspect a toolchain mismatch before the network. The repo pins its toolchain in `pm/lock.json` (pnpm 12.x, node >=26) while the system often has node 22 and pnpm 11. With the wrong pnpm the install is silently partial: `apps/desktop/node_modules` holds a handful of entries, `@nous-research/ui` resolves but its `dist/` contains one file, and the web build dies with `TS2307: Cannot find module '@nous-research/ui/ui/components/button'`. `ERR_PNPM_UNSUPPORTED_ENGINE` or an `engines.node` complaint is the same diagnosis — a toolchain signal, not a broken lockfile; do not edit version ranges to silence it.
+   - Use the pinned binaries the install already ships: `~/.hermes/tools/node-<ver>-darwin-arm64/bin/node` and `~/.hermes/tools/pnpm-<ver>-darwin-arm64/pnpm`, put node's bin first on PATH, then run `pnpm install --frozen-lockfile` at the repo root. A partial install is the symptom to look for, not proof the registry is down.
+4. Prove the web side by rebuilding: `node scripts/build/web.mjs --source <repo> --icons <repo> --out <repo>/hermes_cli/web_dist` must exit 0.
+5. Desktop also needs its Electron runtime at `apps/desktop/node_modules/electron/dist/electron`. If it is absent and you never launch the desktop app, the correct fix is `hermes uninstall --gui` so future updates stop building it — not deleting the pending marker, which would hide a genuinely owed build. If you do use it, run the desktop build (`node scripts/build.mjs` inside `apps/desktop`) and only then clear `source-completion-pending`.
 
 ### Release channel: stable → canary → main
 
