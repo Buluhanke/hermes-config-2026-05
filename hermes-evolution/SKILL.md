@@ -645,3 +645,26 @@ Jarvis 启动脚本：`~/.hermes/scripts/jarvis_start.sh`（4 步自检）
 **数据写入硬规则（本轮复核，沿用 ⑤）**：⑥ 本轮 6 条直连写入后验证 `typeof(fact_id)='integer'` 0 异常、`tags NOT LIKE 'keywords:%'` = 0、FTS 可召回（`SkillMediator`→1、`ablation`→6）；插入前逐条重读 `MAX+1` 应对并发写入（本轮 1650 来自 22:0x 其他任务，轮间快照会报错 ID 段）。
 
 **本轮落地/未落地**：双方向均走完。已落地：6 条知识落库（1651–1656：skill 消融 / SkillMediator / SkillSplit / SELAS / AgenticVBench Pro / Hermes v1.0.4）+ 1 条 tags 修复（1650）+ 备份 20261214-2300 + SKILL.md 固化（L3 ㉑–㉕ + 硬规则 ⑥）+ b_paper 复核（674→674→674，delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
+
+---
+
+## 2026-12-15 每日进化（cron 双方向实测）
+
+> 前置自检：`fallback_providers: []`、无 `fallback_model`（零绑定铁律符合）；Gateway `state=running` PID 43376、日志 23:00:22 vs 当前（活）。改库前备份 `memory_store.db.bak-20261215-2300`（7,028,736 bytes）。本轮 `web_search` 不可用，改走 arXiv API 直连取证。
+
+**方向一 · 新知识 7 条**（全过 `fact_gate` score 71、DB probe 相似度 ≤0.10、无近重复）→ SQLite 直连落库 **fact_id 1663–1669，库 680→687**；ID 均 integer、`tags` 以 `keywords:` 开头、FTS/LIKE 实测可召回（`25,108`→1、`+9.14`→1、`79.7%`→3、`NetMDL`→1、`57.5%`→1、`+76.9%`→1、`6.09`→1）。要点：
+- **SBX / Process Sandbox（2612.20339，12-13）**：自进化 agent 的沙箱不能信任"先检查后继续"——check-then-continue 基线让 **25,108/100,000** 竞争连接到达禁忌目标、**2,237/9,000** 竞争执行执行禁忌参数；SBX（Landlock + seccomp staged writes + proxy-side credential injection；supervisor 副本决定、worker 代为执行网络/文件打开）阻断全部已测线程攻击，并能无 ptrace 回滚已暂存的技能变更。→ 自进化 agent 写代码/写技能时，权限边界要在内核/代理层，别信模型自报"已检查"。
+- **VISE（2611.32480，11-24）**：无任务验证器时用工具实现当反馈——从工具源码抽取能力/输入要求/使用条件/输出格式，与执行轨迹比对、给出指向实现的 SKILL.md 编辑；作为四种进化方法的追加阶段，平均任务成功 **+9.14–13.35 点**、三轮全解比例 **+12.36–18.29 点**（SkillsBench/SkillLearnBench）。→ 技能修订的反馈源可以是代码，不一定是任务分数。
+- **2612.22689（12-14）RSI 省 token**：5 类方法×5 benchmark，15 个方法-基准对中仅 **3 对**在质量持平或更好时更省 token；AFlow 在 HotpotQA 省 **79.7%** token（少重复演示）但首轮修订未过质量门、后续才达标；RRSI 在 ALFWorld 省 **22.7%**（更短 checker 响应），调用次数几乎不变。→ 省 token 必须逐候选过质量门，别用平均数当承诺。
+- **2612.19209（12-11）harness 过拟合两 regime**：信息低效记忆（实例字面、狭窄补丁、分支膨胀、高 churn 编辑）与信息紧凑虚假捷径（低熵编辑省略前置条件/策略确认/测试检查）；MDL-Gate（NetMDL>0 的参数化 O(1/√N) 容量 + 伯努利非回归下界）+ RSI-Verifier 级联、**零额外 rollout**，单 Qwen3-1.7B-Base（3.52 GiB VRAM）。→ 省 token 不该优先于省略检查，修订审判要"质量门 + 容量/非回归"双约束。
+- **RSI-Audit（2612.22670，12-14）**：40 个长距 SWE 环境，要求 agent 输出"对一个参考解通过、对其他有效解误判"的不公平测试集，每个标签有可执行有效解背书；26 个前沿 LLM+harness 中 Claude Fable 5.2 (max) **57.5% Pass@1**、每次审计 **$111**（1.27M 输出 token）。→ 评审环境本身要独立审计，审计成本要计入 RSI 账。
+- **CoGrow（2612.18192，12-11）**：规划器/控制器协同进化——规划器是可执行 harness，控制器是动作策略；本地学习停滞时修订 planner harness 并让受影响控制器学新技能；Minecraft **+9.3%**、Craftax **+76.9%**、RoboCasa **+21.4%**（相对）。→ 适配单元是 planner harness+控制器组合，局部 RL 与 harness 修订两时间尺度要配。
+- **RedRSI-RL（2612.18215，12-11）**：生产 RL 栈 RSI——内存驱动的多 agent 工作流（跨运行编排记忆、受守护的验证、互斥代码范围/GPU 切片）+ 运行内 hot-tuning（先在运行中测算子/配置再提交，多层 state 驻留）；3 阶段 SFT **1.12×（相对静态）/1.55×（相对冷启动搜索）**，34%–86% 试验时间曾浪费在冷重启，端到端 **6.09×**。→ 生产 harness 别用静态启动绑定，运行内调参 + 互斥资源分配能直接换吞吐。
+
+**方向二 · 冗余/断根（本轮抓到回弹 1 条，非本 skill 生成器）**：审计初查 `without_keywords`=**1**（fact 1662，22:0x 另一任务直插的 "Hermes,进化,2026-12-15" 无前缀）→ 补 `keywords: ... | orig_tags: ...` 前缀后归 **0**。复核 `b_paper()` 连跑两次 facts **680→680→680**（delta 0，断根持续有效），产物落 `knowledge/arxiv/2026-12-15.md`（8 篇），不写 fact_store。审计 357 skill、结晶垃圾 0、无描述 0、埋藏事实 0；6 组重复全是 ui-ux-pro-max 工具双目录（保留，非冗余）；2 个极小文件为合法 stub。教训：写库前先查 `no_kw`、写后重查——1662 来自并发任务，轮间快照报不出，得在每次写库前后各查一次。
+
+**L3 本轮新增规则**：㉖ 自进化 agent 的权限边界放内核/代理层，check-then-continue 实测 25,108/100,000 连接与 2,237/9,000 执行漏出（2612.20339）→ supervisor 副本决定、worker 代为执行 + staged writes + 凭据注入 + 暂存变更可回滚。㉗ 无任务验证器时把工具实现当反馈源（VISE +9.14–13.35/+12.36–18.29，2611.32480）→ 从工具源码抽能力/输入/条件/输出与轨迹比对，给可定位的编辑建议。㉘ 省 token 与质量同报、修订审判加容量/非回归约束（15 对仅 3 对更省且不降质；MDL-Gate 零额外 rollout，2612.22689 / 2612.19209）。㉙ 引用 RSI/生产数字时注明来源层级——审计成本（$111/次）、离线 harness（1.12×/1.55×）、生产栈（6.09×）、规划器-控制器协同（+9.3/+76.9/+21.4）不可混比（2612.22670 / 2612.18215 / 2612.18192）。
+
+**数据写入硬规则（本轮新增 ⑦）**：⑦ cron 下并发写库——写前查 `no_kw`、写后重查（本轮 1662 来自 22:0x 其他任务，轮间快照报不出）；插入前逐条重读 `MAX+1`，插入后验证 `typeof(fact_id)='integer'`、`tags NOT LIKE 'keywords:%'`=0、FTS 能召回新 id。
+
+**本轮落地/未落地**：双方向均走完。已落地：7 条知识落库（1663–1669：SBX / VISE / 2612.22689 / 2612.19209 / RSI-Audit / CoGrow / RedRSI-RL）+ 1 条 tags 修复（1662）+ 备份 20261215-2300 + SKILL.md 固化（L3 ㉖–㉙ + 硬规则 ⑦）+ b_paper 复核（680→680→680，delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
