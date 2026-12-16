@@ -93,7 +93,7 @@ The code update can succeed while its post-update build tail fails; a failed tai
 3. If a `build` follow-up failed, suspect a toolchain mismatch before the network. The repo pins its toolchain in `pm/lock.json` (pnpm 12.x, node >=26) while the system often has node 22 and pnpm 11. With the wrong pnpm the install is silently partial: `apps/desktop/node_modules` holds a handful of entries, `@nous-research/ui` resolves but its `dist/` contains one file, and the web build dies with `TS2307: Cannot find module '@nous-research/ui/ui/components/button'`. `ERR_PNPM_UNSUPPORTED_ENGINE` or an `engines.node` complaint is the same diagnosis — a toolchain signal, not a broken lockfile; do not edit version ranges to silence it.
    - Use the pinned binaries the install already ships: `~/.hermes/tools/node-<ver>-darwin-arm64/bin/node` and `~/.hermes/tools/pnpm-<ver>-darwin-arm64/pnpm`, put node's bin first on PATH, then run `pnpm install --frozen-lockfile` at the repo root. A partial install is the symptom to look for, not proof the registry is down.
 4. Prove the web side by rebuilding: `node scripts/build/web.mjs --source <repo> --icons <repo> --out <repo>/hermes_cli/web_dist` must exit 0.
-5. Desktop also needs its Electron runtime at `apps/desktop/node_modules/electron/dist/electron`. If it is absent and you never launch the desktop app, the correct fix is `hermes uninstall --gui` so future updates stop building it — not deleting the pending marker, which would hide a genuinely owed build. If you do use it, run the desktop build (`node scripts/build.mjs` inside `apps/desktop`) and only then clear `source-completion-pending`.
+5. Desktop also needs its Electron runtime at `apps/desktop/node_modules/electron/dist/electron`. If it is absent and you never launch the desktop app, the correct fix is `hermes uninstall --gui` so future updates stop building it — not deleting the pending marker, which would hide a genuinely owed build. If you do use it, build+sign via the manual-pack procedure in the next subsection (pack alone skips Hermes' signing step) and only then clear `source-completion-pending`.
 
 ### The updater's own pnpm install can cover fewer workspace projects than exist
 
@@ -104,6 +104,28 @@ Distinct from the toolchain mismatch above (wrong pnpm version on PATH). Here th
 3. Prove the artifacts exist rather than trusting exit 0: `node_modules/.pnpm/electron@<ver>*/node_modules/electron/install.js` present and `apps/desktop/node_modules` non-empty.
 4. Re-run `hermes update --yes` once; the updater then reuses the installed tree. If it still fails, read the newest receipt's `followups` before a third attempt — every run redoes the expensive install step.
 5. Verify by state, not exit code: `install-stamp.json` `commit` equals `git rev-parse HEAD`, `source-completion-pending` is gone, `hermes --version` prints no warning. Exit 0 with the marker present means only the tail is owed — fix the build step, not another full update.
+
+### Desktop build still owed after toolchain + scope fixes: the two pnpm stores diverge
+
+Symptom: every `hermes update` ends `Desktop app build owed: desktop dependencies failed`, and the tail shows `electron-runtime: preparing locked Electron …` followed by `Cannot find module '…/node_modules/.pnpm/electron@<ver>_supports-color@<ver>/node_modules/electron/install.js'`. Retrying, deleting the store index rows, re-fetching the tarball, and rsync-merging the other store all reproduce it — yet a scratch `pnpm add electron@<ver>` clones the full package. Two traps explain the false passes:
+
+- **Hermes does not use the default pnpm store.** `pm/packages.py:pnpm_env()` sets `pnpm_config_store_dir` (plus cache/state) under `~/.hermes/cache/pnpm/` for its children. `npm_config_store_dir` is ignored by pnpm 12 — a manual run with that variable silently uses `~/Library/pnpm/store` and passes, proving nothing about the update path. Always replicate the update env exactly: `pnpm_config_store_dir=$HOME/.hermes/cache/pnpm/store`.
+- **Scratch success ≠ repo success.** A fresh scratch project clones electron completely from the same store; the repo's frozen, filtered workspace install clones only a subset (in one observed case just `checksums.json`, `electron.d.ts`, `package.json` — no `install.js`/`cli.js`/`index.js`). Judge only by the repo-context test: `pnpm_config_store_dir=… node scripts/build/node-deps.mjs --source <repo> --reuse --reinstall --workspace ui-tui --workspace web --workspace apps/desktop` must exit 0.
+
+Fix that worked: point the Hermes store at the known-good default store and verify before deleting anything:
+
+```bash
+mv ~/.hermes/cache/pnpm/store/v11 ~/.hermes/cache/pnpm/store/v11-hermes-backup-orig
+ln -s ~/Library/pnpm/store/v11 ~/.hermes/cache/pnpm/store/v11
+# repo-context retest above must print electron-runtime preparing … then EXIT=0
+# then: hermes update --yes  →  update log contains zero "Desktop app build owed" lines
+# verify state, not exit codes: `hermes update --check` says Up to date with NO
+# "a source update is unfinished" warning, and _packaged_desktop_current_for_head() is True
+```
+
+Delete the renamed backup store only after that verification passes; keep an `index.db` copy in scratch until then.
+
+Manual desktop rebuild (bypass when node-deps is owed but the restored tree is intact): with the pinned node/pnpm first on PATH, `pnpm run pack` inside `apps/desktop` builds and packs (`builder --dir`) but does **not** sign. Replicate Hermes' own signing by importing `_desktop_macos_local_codesign` from `hermes_cli.main_desktop` against `apps/desktop/release/mac-arm64/Hermes.app`, then require `codesign --verify --deep --strict` to pass. The running desktop instance keeps the old binary until relaunch — build and sign first, then get the user's explicit go-ahead before killing the main PID they are chatting through; a kill without consent is blocked and must not be retried around the guard.
 
 First, when the question is just "is it actually current?", `hermes update --plan` is read-only: it prints the install target and every running service with its commit and whether a restart is owed.
 
