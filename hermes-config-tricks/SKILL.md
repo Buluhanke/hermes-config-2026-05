@@ -389,6 +389,12 @@ hermes gateway restart --yes
 - 重启 gateway 会中断当前会话，需在独立终端或 background 执行。
 - 每个 profile 有独立的 session、memory、skills 目录。
 
+## 切 model.provider 时，model.base_url 会被顺手清掉
+
+`hermes config set model.provider X` 若 `model.base_url` 属于旧 provider（例：nous），config 会自动清空并打印 `Cleared model.base_url (...) that route belonged to <old>`。自定义 endpoint 切完要重新设 `model.base_url`，否则会落到新 provider 的默认地址，表现成「连不上/404」，容易被误判成 key 问题。
+
+验证：`hermes config get model` 看是否还有 `base_url`；需要自定义时立刻重设并用 `hermes -z` 实测。
+
 ## 常用配置路径
 
 - `model.default` — 主模型名

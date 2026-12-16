@@ -38,6 +38,8 @@ triggers:
 | cron job 带 `pinned` / `model` 字段 | `moa` 预设里 `enabled: false` 的 `reference_models` |
 | `model_health_daemon.py` / `model_router.py` 进程或自动轮替守护脚本 | —— |
 
+请求时路由代理（别名 `free-best`，用户明确要求按请求选最好免费模型）不算违规：它不碰 `fallback_providers`/`pinned`，也不自动切主模型；一旦它替主模型做自动轮替或自动切换，就回到违规。
+
 清空命令是交互式的：`printf 'y\n' | hermes fallback clear`，之后必须 `hermes fallback list` 与 `hermes config get fallback_providers` 复验为空。**本技能绝不重建 fallback 链、不启动守护进程、不逐个 cron 改模型。**模型失效只产出「候选可用 slug + 证据」，由用户手动切主链。
 
 **例外（2026-12-05 用户显式指令）**：用户完成免费池实测后明确要求「固定 stealth/tinsel-alpha」，已执行 `hermes config set model.default=stealth/tinsel-alpha` + `model.provider=nous`。这是用户本人指定的交互默认模型，**不要擅自改回其它免费模型**，需更换先确认。此例外只限 `model.default`，不等于恢复 fallback 自动轮替、也不等于给 cron pin 模型。
@@ -132,7 +134,7 @@ print(len(models)); print('\n'.join(models))
 探测与判读：
 
 - 用 Hermes 网关 `POST http://127.0.0.1:8642/v1/chat/completions`（Bearer `API_SERVER_KEY`），`max_tokens>=1024`、`temperature: 0`，`choices[0].message.content` 或 `reasoning_content` 任一非空即成功（reasoning 模型可能 content 为空）.
-- 直连 `inference-api.nousresearch.com` 配 `NOUS_API_KEY` 打免费 slug 会返回 400 `missing user tag`（缺账户免费档标签）——凭据问题不是模型问题.
+- 直连 `inference-api.nousresearch.com` 配 `NOUS_API_KEY` 打免费 slug 会返回 400 `missing user tag`（缺账户免费档标签）——凭据/请求标签问题，不是模型问题；给 body 补 `tags: ["user=<名字>"]` 即可（实测 `user=hermes-agent` 200），OAuth 走 Hermes 网关则不需要 tags。
 - 429 分两类看：`fair-share rate limit` + `retry_after`（数千秒）= 排队，等或换模型，不是坏模型；响应里 `alternates` 每次可能不同，常是**其他**免费 slug，可顺手测.
 - 别用 `hermes chat -q` 做单模型探测：429 会触发 600s 退避 ×3，进程静默 30 分钟看起来挂死；用 curl/urllib 直探并设短超时（20–30s）.
 
@@ -143,10 +145,33 @@ print(len(models)); print('\n'.join(models))
 | `HTTP 402` | 余额不足 | 报告，建议用户换 `:free` slug 或充值 |
 | `404 unavailable for free` | OpenRouter `:free` slug 下线 | 报告同名付费 slug 供用户手动切 |
 | `404 requires credits` | Nous 付费档无余额 | 实时拉免费池给候选，勿据旧清单判定 |
-| `400 missing user tag` | 免费 slug 缺账户免费档标签：用 `NOUS_API_KEY` 直连 `inference-api` 打 `:free` 模型会这样（实测 `upstage/solar-mini-4-5:free`），不是参数问题——塞 `tags` 字段照样报同错 | 走 Hermes 网关 `127.0.0.1:8642`（`API_SERVER_KEY`）打，网关用带标签的 OAuth token |
+| `400 missing user tag` | 免费 slug 缺账户免费档标签：用 `NOUS_API_KEY` 直连 `inference-api` 打 `:free` 模型会这样（实测 `upstage/solar-mini-4-5:free`）。raw key 路径在请求 body 里带 `tags: ["user=<名字>"]` 即可（实测 `["user=hermes-agent"]` → 200）；OAuth/Hermes 网关不需要 tags。不是参数问题，换模型也没用 | 补 `tags` 后重试；不想处理 tags 的客户端走 Hermes 网关 `127.0.0.1:8642`（`API_SERVER_KEY`，OAuth 带身份） |
 | `SSL CERTIFICATE_VERIFY_FAILED` | 系统 CA 缺失/代理证书链 | urllib 显式传 `context=ssl.create_default_context(cafile=certifi.where())`；不必换 Python |
 | `403 Forbidden` | key 过期/权限 | 报告需更新 key |
 | `Connection refused` | provider/OmniRoute 挂了 | 报告并等恢复；`curl --max-time 3 http://localhost:20128/health` 查 OmniRoute |
+
+## 4d. 动态免费模型路由（用户要「自动用最好」，请求时选，不 pin）
+
+适用：用户明确要「重新拉免费模型 + 动态自动用最好」。没明确要求时停在 4a/4b 给候选、等手动切——零绑定铁律不因这个需求放宽。
+
+流程：
+1. 拉目录：OpenRouter `GET /v1/models`（Bearer），筛 `pricing.prompt==0 && pricing.completion==0`；Nous 目录不带 `:free` 后缀，免费是 base id + 请求后缀（4c）。
+2. 逐个探针：`max_tokens>=1024`，`content` 或 `reasoning_content` 任一非空即成功（4 节探针铁律）；429 记「限流」不是坏模型，OpenRouter 免费额度常按模型/按天，单个 429 不代表整个目录失效。
+3. 要自动选择就做本地 OpenAI 兼容路由器（别名 `free-best`），别动 Hermes fallback 链：
+   - 候选按优先级存数组，请求到来按序试；429 短冷却、404/401/403 长冷却，试下一个；全挂才 502 并把失败列表返回。
+   - 流式必须原样 relay SSE：把 `stream:true` 改成 false 再返回 JSON，会让客户端报 `empty stream with no finish_reason`。要回退就在**第一个 data 到达前**探测，发出去后不能回退。
+   - 直连 Nous 的候选要带 `tags: ["user=<名字>"]`（上节）；OpenRouter 用其 key。
+   - SSL：系统 python3 常缺 CA 包，urllib 显式传 `context=ssl.create_default_context(cafile=certifi.where())`（5 节）。
+4. 配置：新 provider 设 `base_url=http://127.0.0.1:PORT/v1` + `api_key_env`，再 `model.default=free-best`、`model.provider=<新 provider>`；先 `hermes -z "reply ok" --provider <p> -m free-best` 实测，再切默认；`hermes status` 看 `Model`/`Gateway`。别用交互式 picker。
+5. 常驻：后台进程 + `no_agent` cron watchdog（每 10 分钟 curl /health，死了就 `setsid` 重启，静默）。gateway 内部 `launchctl bootstrap`/`kill` 会被生命周期守卫拦截，别绕行。
+
+铁律：
+- 这是请求时路由，不是模型绑定：不写 `fallback_providers`、不给 cron `pinned`、不自动轮替主模型；默认值只是别名，用户点名用 X 时仍可切。
+- 单模型 429 不能当全局不可用；整张目录都 429 才是额度/配额问题。
+- 推理模型 `content=null` 别当失败（4 节）。
+- 路由日志要落盘（命中模型/状态/错误），否则分不清是路由逻辑还是上游限流。
+
+可复用实现：`~/.hermes/scripts/free_model_router.py`（候选列表在文件顶部，按需改；8991 端口）。
 
 ## 6. 交付格式
 
@@ -159,3 +184,4 @@ print(len(models)); print('\n'.join(models))
 - v2.1.0：新增 4a 节——刷新/列出 provider 完整模型目录的正确 API 路径，明确 Nous 目录不落通用缓存、别用交互式 `hermes model --refresh`。
 - v2.2.0：新增 4b 节——多个候选模型「谁更聪明」的轻量实时 A/B 流程与判分器铁律；修正 reasoning 探针 max_tokens 阈值（200→1024）与 SSL 修复方式（certifi CA 而非换 Python）。
 - v2.3.0：新增 4c 节——Nous 免费池的真实形状（`?free=true` 被忽略、id 无 `:free` 后缀、清单取 Portal 网页、`:free` 为请求侧后缀且单个模型可能已过期）；更正 400 错误码含义（`missing user tag` 是凭据缺免费档标签，不是参数问题）；4 节探测改为先确认免费池。
+- v2.4.0：更正 400 missing user tag——raw key 补 `tags: ["user=..."]` 即可，旧版「塞 tags 照样报错」错误；新增 4d 动态免费模型路由（请求时选、SSE 透传、冷却回退、watchdog 保活）。
