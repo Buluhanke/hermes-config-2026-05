@@ -42,7 +42,7 @@ triggers:
 
 清空命令是交互式的：`printf 'y\n' | hermes fallback clear`，之后必须 `hermes fallback list` 与 `hermes config get fallback_providers` 复验为空。**本技能绝不重建 fallback 链、不启动守护进程、不逐个 cron 改模型。**模型失效只产出「候选可用 slug + 证据」，由用户手动切主链。
 
-**例外（2026-12-05 用户显式指令）**：用户完成免费池实测后明确要求「固定 stealth/tinsel-alpha」，已执行 `hermes config set model.default=stealth/tinsel-alpha` + `model.provider=nous`。这是用户本人指定的交互默认模型，**不要擅自改回其它免费模型**，需更换先确认。此例外只限 `model.default`，不等于恢复 fallback 自动轮替、也不等于给 cron pin 模型。
+**用户手动设的 `model.default` 就是权威，不要自己代选**：用户在不用时期会自己指定默认模型（某个 `:free` slug、某个 provider）。诊断时把它当「用户的选择」保留，不要换成你探测到「更健康」的别的模型；要换先确认。自动切换机制（cron/脚本/fallback 链）该清就清，但默认值由用户定。此规则只限 `model.default`，不等于恢复 fallback 自动轮替、也不等于给 cron pin 模型。
 
 ## 1. 诊断顺序（按速度）
 
@@ -55,6 +55,25 @@ triggers:
 ```
 
 配置读写：`~/.hermes/config.yaml` 是受保护安全配置，`patch`/`write_file` 会拒写。改配置走 `hermes config set/unset`，改完 `hermes config check` 校验 + `search_files` 复核。
+
+## 1b. 「鬼打墙」排查（模型自己跳来跳去）
+
+症状：会话模型在多个名字间反复切换、日志见 `Fallback activated: X → Y`、config 的 `model.default` 自己变。先查这三处，别急着改 key：
+
+```bash
+# ① 自动切模型的 cron（skills 禁止但历史上装过）
+grep -nE "free_model_router|free_router_watchdog|opencode_free_shim|model.default" ~/.hermes/cron/jobs.json
+# ② 会自己写 config.yaml 的脚本
+ grep -rln "model\.default\|hermes config set model" ~/.hermes/scripts/
+# ③ LaunchAgent 里偷偷常驻的 router
+ls ~/Library/LaunchAgents | grep -Ei 'router|model|free'
+# ④ 兜底链本身在刷屏
+hermes fallback list
+```
+
+已知坑（2026-12 实测）：`free_model_router.py` 会每 10 分钟探主模型，2 次失败就往 config.yaml 写新 `model.default`；`free_router_watchdog.sh` 保它活；`opencode_free_shim_watchdog.sh` 想拉 8797 shim 但 `~/.opencode/bin/opencode` 已被删，主模型指向 `custom:opencodefree` 就每次连接失败再触发 fallback，看起来就是鬼打墙。
+
+处理：`hermes cron pause <id>` 停这三个 job → `mv` 掉 `~/Library/LaunchAgents/com.aimac.free-router.plist` → `printf 'y\n' | hermes fallback clear` → **把 `model.default`/`model.provider` 恢复成用户自己最后设的那个值**（查 fact_store / 日志 / 本段历史找 slug），**不要自己挑一个「实测可用的」模型写进去**——擅自把主模型设成别的模型会被当场否掉（用户原话「不要绑定任何模型」「给什么就用什么」）；原值已不可用时只报「它挂了 + 候选 slug」，等用户点 → `hermes -z "reply exactly: OK" --provider <p> -m <m>` 实测通过再算完。改完 `hermes status` 看 Model/Provider 行、`hermes config get` 复核。
 
 ## 2. custom_providers 结构致命陷阱
 
@@ -185,3 +204,4 @@ print(len(models)); print('\n'.join(models))
 - v2.2.0：新增 4b 节——多个候选模型「谁更聪明」的轻量实时 A/B 流程与判分器铁律；修正 reasoning 探针 max_tokens 阈值（200→1024）与 SSL 修复方式（certifi CA 而非换 Python）。
 - v2.3.0：新增 4c 节——Nous 免费池的真实形状（`?free=true` 被忽略、id 无 `:free` 后缀、清单取 Portal 网页、`:free` 为请求侧后缀且单个模型可能已过期）；更正 400 错误码含义（`missing user tag` 是凭据缺免费档标签，不是参数问题）；4 节探测改为先确认免费池。
 - v2.4.0：更正 400 missing user tag——raw key 补 `tags: ["user=..."]` 即可，旧版「塞 tags 照样报错」错误；新增 4d 动态免费模型路由（请求时选、SSE 透传、冷却回退、watchdog 保活）。
+- v2.5.0：新增 1b 鬼打墙排查（自动切模型 cron / LaunchAgent / fallback 链）；修正 1b 处理步骤——默认模型只能恢复用户自己设的那个，不得自行挑一个写入；把旧「固定某 slug」的例外改写为「用户手动设的 model.default 就是权威」。
