@@ -95,6 +95,18 @@ The code update can succeed while its post-update build tail fails; a failed tai
 4. Prove the web side by rebuilding: `node scripts/build/web.mjs --source <repo> --icons <repo> --out <repo>/hermes_cli/web_dist` must exit 0.
 5. Desktop also needs its Electron runtime at `apps/desktop/node_modules/electron/dist/electron`. If it is absent and you never launch the desktop app, the correct fix is `hermes uninstall --gui` so future updates stop building it — not deleting the pending marker, which would hide a genuinely owed build. If you do use it, run the desktop build (`node scripts/build.mjs` inside `apps/desktop`) and only then clear `source-completion-pending`.
 
+### The updater's own pnpm install can cover fewer workspace projects than exist
+
+Distinct from the toolchain mismatch above (wrong pnpm version on PATH). Here the updater runs the pinned pnpm but with a workspace scope that comes back as `Scope: N of M workspace projects` with N < M — the install is then partial by construction, and the missing project's devDependencies (Electron, `@nous-research/ui`) never land. Error looks like `Cannot find module .../electron/install.js` or `TS2307 ... '@nous-research/ui/...'` while the log still prints `Done in Xs` and `+N packages`.
+
+1. Read the `Scope: N of M workspace projects` line in the updater log. N < M is the diagnosis; the registry and the lockfile are not implicated.
+2. Pre-install at the repo root with the pinned toolchain so every workspace project is resolved: `~/.hermes/tools/node-26.12.1-darwin-arm64/bin` first on PATH, then `npx -y pnpm@12.15.0 install`. A `--filter` scoped to one package is a trap — a path that doesn't match the workspace name silently installs 0 projects and still exits 0.
+3. Prove the artifacts exist rather than trusting exit 0: `node_modules/.pnpm/electron@<ver>*/node_modules/electron/install.js` present and `apps/desktop/node_modules` non-empty.
+4. Re-run `hermes update --yes` once; the updater then reuses the installed tree. If it still fails, read the newest receipt's `followups` before a third attempt — every run redoes the expensive install step.
+5. Verify by state, not exit code: `install-stamp.json` `commit` equals `git rev-parse HEAD`, `source-completion-pending` is gone, `hermes --version` prints no warning. Exit 0 with the marker present means only the tail is owed — fix the build step, not another full update.
+
+First, when the question is just "is it actually current?", `hermes update --plan` is read-only: it prints the install target and every running service with its commit and whether a restart is owed.
+
 ### Release channel: stable → canary → main
 
 Check first:
