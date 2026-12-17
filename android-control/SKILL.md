@@ -1,6 +1,6 @@
 ---
 name: android-control
-description: 手机控制投屏装App清存储 scrcpy/adb/lamda。Use when 控制安卓手机或清理手机
+description: 安卓控制 投屏 装App 清存储 微信小程序答题 scrcpy/adb。Use when 控制安卓手机或清理手机
 version: 1.1.0
 author: Hermes Agent
 license: MIT
@@ -693,7 +693,7 @@ $ADB shell "su 0 sync"
 
 ## 微信小程序答题（八大员岗前培训）
 
-华为平板微信小程序「89建设」里「专项练习」自动答题的完整配方（屏幕 OCR + 点击，`scripts/pad_quiz.py` = v3.1 Fast，实测 4.0–4.6s/题）、登录/空白页/选项字母漏识别、「提交」被题干误命中、选项点完必须等 0.30s 再提交、已答对的题别重答、v2→v3 提速（`~/bin_ocr_bbox` 0.35s/张 + 常驻 adb shell + 盲点固定 toggle (1463,239)）、以及无障碍读屏实测（dump 能读到但小程序卡「加载中…」→ 不可用，测完要回滚）见 `references/pad-quiz-miniprogram.md`。
+华为平板微信小程序「89建设」里「专项练习」自动答题的完整配方（屏幕 OCR + 点击，`scripts/pad_quiz.py` = v3.1 Fast，实测 4.0–4.6s/题）、登录/空白页/选项字母漏识别、「提交」被题干误命中、选项点完必须等 0.30s 再提交、已答对的题别重答、v2→v3 提速（`~/bin_ocr_bbox` 0.35s/张 + 常驻 adb shell + 盲点固定 toggle (1463,239)）、以及无障碍读屏实测（dump 能读到但小程序卡「加载中…」→ 不可用，测完要回滚）见 `references/pad-quiz-miniprogram.md`。**全真模拟考试（无「显示答案」→ LLM 判题/看图，`~/.hermes/scripts/pad_exam.py`）** 也在同一 reference（含 Vision 整行漏读浅灰选项时的 `ocr_enh` 灰度+autocontrast+2x 兜底、reasoning 模型 content 空串的 max_tokens≥1200 与 reasoning_content 兜底、**案例分析题（一页 4 小问，需滚屏 + 规范原文核对）**）。
 
 ## 交管12123 学法减分
 

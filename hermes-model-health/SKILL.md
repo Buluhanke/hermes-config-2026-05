@@ -157,6 +157,14 @@ print(len(models)); print('\n'.join(models))
 - 429 分两类看：`fair-share rate limit` + `retry_after`（数千秒）= 排队，等或换模型，不是坏模型；响应里 `alternates` 每次可能不同，常是**其他**免费 slug，可顺手测.
 - 别用 `hermes chat -q` 做单模型探测：429 会触发 600s 退避 ×3，进程静默 30 分钟看起来挂死；用 curl/urllib 直探并设短超时（20–30s）.
 
+## 4e. DeepSeek 时段定价（问「某个时间段更便宜吗」时照这里答）
+
+是：**空闲时段是高峰时段的 5 折**。高峰时段 = **北京时间周一至周五（不含法定节假日）9:00–12:00、14:00–18:00**；其余全部算空闲——含 9 点前、12:00–14:00 午休、18:00 后、周末、法定节假日全天。
+
+deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入未命中 2/1 元、输出 8/4 元（高峰/空闲）。deepseek-v4-pro 另有更贵档。
+
+核对地址：`https://api-docs.deepseek.com/zh-cn/quick_start/pricing`（web_search/web_extract 挂 SSL 时改用 `curl -sL` 直接拉页面去标签读，照常拿到 200）。
+
 ## 5. 常见错误码
 
 | 错误 | 含义 | 处理（只报告，不自动改） |
@@ -190,7 +198,7 @@ print(len(models)); print('\n'.join(models))
 - 推理模型 `content=null` 别当失败（4 节）。
 - 路由日志要落盘（命中模型/状态/错误），否则分不清是路由逻辑还是上游限流。
 
-可复用实现：`~/.hermes/scripts/free_model_router.py`（候选列表在文件顶部，按需改；8991 端口）。
+可复用实现：`~/.hermes/scripts/free_model_router.py`（候选列表在文件顶部，按需改；8991 端口）。**注意：该路由器及其 watchdog 已因违反零绑定被 pause/cron 停掉——只有在用户再次明确要求「自动选最好」时才重建，不要因为 4d 节存在就自行启用。**
 
 ## 6. 交付格式
 

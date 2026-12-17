@@ -202,7 +202,7 @@ def parse_options(items):
         ymin = max(ymin, hdr['cy'])
     anchors = {}
     for it in items:
-        s = it['text'].strip().replace(' ', '').replace('\u3000', '')
+        s = it['text'].strip()
         m = re.match(r'^([A-E])(?![A-Za-z])', s)
         if not m:
             continue
@@ -307,7 +307,11 @@ def do_question(dry=False, slow=False):
 
     sb = find_exact(items, '提交')
     if not sb:
-        sb = find_exact(ocr(), '提交')
+        for _ in range(3):
+            time.sleep(0.35)
+            sb = find_exact(ocr(), '提交')
+            if sb:
+                break
     if not sb:
         return {'status': 'no_submit', 'ans': letters}
 
