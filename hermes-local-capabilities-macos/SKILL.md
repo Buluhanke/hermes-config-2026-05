@@ -81,6 +81,24 @@ A self-check like the one in this session covers: model/provider, toolsets enabl
 
   **坑**：paused 状态的 job 无法直接 run，必须先 resume。
 
+### Gateway autostart: one owner, and prove it
+
+- **One supervisor owner per always-on service.** A LaunchAgent (login session), a LaunchDaemon keeper, and an ad-hoc `hermes` run can all spawn the same gateway. Two supervisors kill and restart each other; launchd throttles a job that exits in seconds ("Service only ran for Ns. Pushing respawn out"), so the gap lasts minutes. Before adding a keeper, list every job referencing the label (`launchctl print | grep`), pick one owner, archive the rest.
+
+- **Keepers must use the CLI's idempotent path, not raw launchctl on the gui domain.** `hermes gateway ensure` is singleton-aware; `launchctl kickstart -k` on a loaded-but-not-running job can exit 125 ("Domain does not support specified action"), and a keeper that only logs the rc leaves the service down for a full interval. Check rc; fall back to bootstrap when print says "Could not find service", then plain kickstart; treat non-zero as failure and retry with backoff.
+
+- **LaunchAgent means "at login", not "before boot".** With auto-login on and FileVault off that is effectively boot; a LaunchDaemon runs earlier but must `launchctl asuser` into the gui domain, and a domain that isn't up yet is exactly what produces the 125 above.
+
+- **Plist contents are not proof.** Verify with a real reboot (auto-login) or an outage you cause and recover from, and report job state, gateway PID + start time, the listening socket, and a fresh keeper-log line. A RunAtLoad agent that never loaded at login is invisible to config inspection.
+
+- **The chat session runs inside the gateway**, so a restart test kills the current turn; `hermes gateway restart` refuses with "N live session(s) would be interrupted". Schedule the test for an idle moment (or a no_agent cron) and say it was unverified until then.
+
+- **Readiness is not process start.** The gateway can bind its port in seconds while platform adapters reconnect over minutes. Judge by the listener plus adapter status, and give an honest "ready in ~N minutes" instead of calling a slow start a failure.
+
+- **Duplicates come from manual runs.** A second gateway started from a terminal may not bind the port at all. Count listeners on the gateway port; more than one PID, or a gateway process with no listener, means kill the unmanaged one and confirm a single owner.
+
+- **Run `hermes gateway status` before calling the service healthy.** It also surfaces config problems that look like service failures — profiles sharing one platform token park one adapter, so the bot answers from only one profile.
+
 - **Do NOT delete `~/.hermes/chrome-profile-mirror/`.** It's the CDP browser's only data source. The launchd-managed Chrome process holds files inside it; killing it from the wrong angle can corrupt the login state. Use `chrome-cdp-control`'s `scripts/sync_profile_mirror.sh` to update, never a wholesale delete.
 - **"Copy + re-sign" app duplication fails on machines without a code signing certificate.** Many Macs (especially non-developer consumer machines) have `security find-identity -v -p codesigning` return `0 valid identities`. On these machines, copying an app (e.g. WeChat), changing its bundle ID, and re-signing with `codesign --force --sign -` produces a Gatekeeper rejection — the app cannot be opened. For WeChat specifically: `open -n` deduplicates by bundle ID at the OS level and `--multiple-instance` is not implemented, so the only reliable paths are the app's built-in account-switching feature or a VM.
 
@@ -188,6 +206,7 @@ In order, additive only:
 - `references/crawl4ai-setup-20260720.md` — Crawl4AI 安装（最强 Shadow DOM 方案），本机条件实测，需先测 playwright 浏览器下载网络。
 - `references/desktop-app-troubleshooting.md` — desktop (Electron) app "can't chat" diagnosis: isolate app-shell failure from model/config/network, the update-relaunch "quit and never came back" root cause, one-line restart fix, and prevention options.
 - `references/lan-remote-mac-access.md` — LAN Mac 远程操作：Screen Sharing + SSH 快速命令、已确认设备表、常见故障（session end / 辅助功能弹窗 / SSH 超时 / 密码失败）
+- `scripts/check-gateway-supervision.sh` — read-only evidence bundle for "is the gateway supervised, single-owner, and up": boot/auto-login/FileVault, both launchd jobs, listener PIDs + start times, any non-listening gateway process, keeper log tail, OK/WARN verdict.
 
 ### 局域网电脑管控 —— 已落地的统一入口（本机实测 2026-11-22）
 
