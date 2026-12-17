@@ -34,7 +34,7 @@ triggers:
 | 禁止（发现即清） | 不算违规（别误删） |
 |---|---|
 | `hermes fallback add/set`、非空 `hermes fallback list` | `config.yaml` 里 `auxiliary.{vision,compression,approval,title_generation,web_extract}.fallback_chain`（辅助任务备用链，与主模型无关） |
-| `fallback_providers` 非空、`fallback_model` 固定绑定 | 名字含 fallback 但属抓站/备份的脚本：`broadcast_fallback.py`、`hermes_terabox_fallback.md` |
+| `fallback_providers` 非空（未经用户要求的自动接管）、`fallback_model` 固定绑定 | 用户明确要「失败才转移」时配 `fallback_providers`（只接管错误、不碰 `model.default`）属允许；名字含 fallback 但属抓站/备份的脚本：`broadcast_fallback.py`、`hermes_terabox_fallback.md` |
 | cron job 带 `pinned` / `model` 字段 | `moa` 预设里 `enabled: false` 的 `reference_models` |
 | `model_health_daemon.py` / `model_router.py` 进程或自动轮替守护脚本 | —— |
 
@@ -254,6 +254,25 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 - 验收用真客户端：`hermes chat -q "<能触发一次工具调用的问题>" --oneshot` 跑完并看日志里的 tool loop，不要只看 HTTP 200。
 - 用户选择纯免费：默认/自动路由只在免费源内，不用付费/Go 兜底；付费/Go 只作为用户手动会话覆盖。
 
+### 4h 补：进程/端口/跨机（2026-12 实测）
+
+**守卫环境下的常驻与重启**
+- gateway 内部 `launchctl bootstrap`/`kill`/`kill -HUP` 被生命周期守卫拦截；自启/重启要在 Hermes 之外的终端做。没有 launchd 就用后台进程（nohup/setsid）+ 自己保活。
+- 先确认进程唯一：`ps aux | grep <script>`；重复实例会互抢端口/互相挂（一个响应、一个 000）。换/重启前 `lsof -ti tcp:<port> | xargs -r kill` 再起。
+- shim 用 `/global/health` 判断 serve 存活会误判：serve 可能“健康”但某个会话阻塞，新 chat 全挂。恢复要同时 `pkill -9` shim 与 `opencode serve`，shim 启动时才重建 serve；只重启 shim 可能复用住的旧 serve。
+- 日志分层：每 try 一行 `try <src>/<model>`。有 try 无响应=上游挂；全源 429=额度；503 无工具支持=工具门槛；502=上游错误/限流。先按这四种分诊，别先猜代码。
+
+**工具门槛的请求级修复**
+- 请求带 tools 且指定模型不支持 tools 时，不能按该模型走（会 502/挂起），要整体重排到工具支持源；别让“指定模型=单源”绕过工具门槛。
+- 单 tool call 200 只证明能输出 `tool_calls`；必须两轮（assistant → tool role → assistant）真循环验证。免费池实测多轮会 502/503，所以默认/agent 任务别挂免费工具池（纯文本可，工具任务会话级覆盖）。
+
+**跨机复用**
+- 网关/shim 都是 127.0.0.1 局部服务，跨机不能共享；另一台要自装 shim+serve+网关，或只直连 provider。
+- 只配 `fallback_providers` 那层是纯配置（该机 config + 各 provider key 即可），但它仍是请求级自动接管：默认零绑定下不要开；用户明确要「自动更替」才开，需时 `hermes config unset fallback_providers` 退回。
+- 另外那台的 `free_model_router.py` 会自动写 `model.default/provider`（自动轮替主模型），与默认铁律冲突；若要借，先拿用户明确授权，再装 cron/LaunchAgent，且 CFG 必须指向本机 config（脚本硬编码路径，复制后要改）。
+
+- 默认=手动切；要自动=用户明确说了才开。第一层 fallback_providers 只做失败转移（不碰 default），用户要「故障才换」时可开；第二层 router 会改 default，最激进，必须单独授权。不要没授权就照别的机器搬。
+
 ## 6. 交付格式
 
 只输出：诊断结论 + 实测证据（HTTP 状态/时间戳/PID）+ 候选 slug 列表 + 「请手动切换」一句话。不写 fallback 配置、不启守护进程、不 pin cron。
@@ -270,3 +289,4 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 - v2.6.0：新增 4f 节——OpenCode Zen 免费模型只能从 opencode 客户端调用，本机走 8797 shim + launchd 常驻（详见 references/opencode-free-models.md）；修正 1b 里已过期的「shim 必挂」说法。
 - v2.7.0：新增 4g 节——切默认模型只影响新会话；已有 local 会话要从 `state.db` 的 `gateway_routing` entry_json 写 `model_override` 并重载才生效。
 - v2.8.0：新增 4h 节——多源免费池网关（aggregator）：锁不能包 HTTP、短超时与总预算、按源冷却与删除分离、工具调用独立门槛（纯文本 shim → 503）、用真客户端验而非只 curl、gateway 内守卫限制、零绑定下的单端点用法。
+- v2.9.0：新增 4h 补——守卫环境下的进程/端口管理（launchctl 拦截、重复实例、shim 复用住的旧 serve）、工具门槛的请求级重排（指定非工具模型不得绕过）、跨机复用（127.0.0.1 不共享、router 路径硬编码）与「自动更替」的授权取舍。

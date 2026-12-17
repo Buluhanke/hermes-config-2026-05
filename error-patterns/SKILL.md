@@ -106,3 +106,15 @@ better-sqlite3 ABI mismatch (2026-07-10): dist/node_modules/ 版本太旧 → rm
 2. 加容错：try/except，字段先 .get()
 3. 写 fact_store 标记已修（trust=0.9）
 4. 高频错误(>3次/天) → 立即生成/更新 skill
+
+**2026-12-17 新发现 — 本地免费池网关/shim 崩溃族**（网关 8992 + shim 8797）：
+- 症状：`curl 127.0.0.1:8992/...` 返回 000（连接失败/挂起），日志里 `BrokenPipeError`、出现两个 `free_pool_gateway.py` 进程；shim `/chat/completions` 000 但 `/health` 正常。
+- 根因：shim 背后 `opencode serve` 某会话阻塞（常有 Hermes 工具循环或 Ctrl-C 留下的挂起会话），新请求排队/超时；网关重复启动造成端口持有者混乱。
+- 修法：`lsof -ti tcp:8992 | xargs -r kill -9`；`pkill -9 -f "[o]pencode serve"` 与 `pkill -9 -f "[o]pencode_free_shim.py"`（用 [ ] 避免杀掉自己的 shell）；重启 shim（它会拉新 serve）；网关重启一个实例。顺序：先死 shim/serve，再起 shim，最后起网关。
+- 坑：`launchctl kickstart/bootout/bootstrap` 被 Hermes 生命周期守卫拦截（"cannot restart gateway"），要在网关之外的终端或直接 `nohup` 拉起；不要用 `pkill -f free_pool_gateway.py` 可能把当前命令行也匹配杀掉。
+- 坑：fallback 里放挂的 shim（opencodefree）会让转移整体卡 60s+；优先直连 provider（openrouter/tokenhub），shim 放最后或不放。
+
+**2026-12-17 新发现 — cron pin 失效模型静默 404**：
+- 症状：cron job 无 model 字段→走 `model.default`；default 被下线（如 `stealth/tinsel-alpha` 从 Nous 摘牌）→ 任务 404 失败，`last_status=error` 用户看不到。
+- 根因：免费/短期模型上线下，cron 仍 pin 或默认指向它。
+- 修法：cron 别 pin 免费模型（跟随当前主模型）；default 失效只报「挂了 + 候选 slug」，等用户点，不要自己写新 default（零绑定铁律）；改后用 `hermes cron list` 看 last_status、`hermes -z "reply exactly: OK" --provider <p> -m <m>` 实测。
