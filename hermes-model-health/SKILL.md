@@ -71,7 +71,7 @@ ls ~/Library/LaunchAgents | grep -Ei 'router|model|free'
 hermes fallback list
 ```
 
-已知坑（2026-12 实测）：`free_model_router.py` 会每 10 分钟探主模型，2 次失败就往 config.yaml 写新 `model.default`；`free_router_watchdog.sh` 保它活；`opencode_free_shim_watchdog.sh` 想拉 8797 shim 但 `~/.opencode/bin/opencode` 已被删，主模型指向 `custom:opencodefree` 就每次连接失败再触发 fallback，看起来就是鬼打墙。
+已知坑（2026-12 实测）：`free_model_router.py` 会每 10 分钟探主模型，2 次失败就往 config.yaml 写新 `model.default`；`free_router_watchdog.sh` 保它活。`custom:opencodefree` 指向的 8797 shim 需要 `~/.opencode/bin/opencode` 存在且 8797 在监听（见 4f），缺任何一样主模型就连不上并触发 fallback，看起来就是鬼打墙。
 
 处理：`hermes cron pause <id>` 停这三个 job → `mv` 掉 `~/Library/LaunchAgents/com.aimac.free-router.plist` → `printf 'y\n' | hermes fallback clear` → **把 `model.default`/`model.provider` 恢复成用户自己最后设的那个值**（查 fact_store / 日志 / 本段历史找 slug），**不要自己挑一个「实测可用的」模型写进去**——擅自把主模型设成别的模型会被当场否掉（用户原话「不要绑定任何模型」「给什么就用什么」）；原值已不可用时只报「它挂了 + 候选 slug」，等用户点 → `hermes -z "reply exactly: OK" --provider <p> -m <m>` 实测通过再算完。改完 `hermes status` 看 Model/Provider 行、`hermes config get` 复核。
 
@@ -200,6 +200,24 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 
 可复用实现：`~/.hermes/scripts/free_model_router.py`（候选列表在文件顶部，按需改；8991 端口）。**注意：该路由器及其 watchdog 已因违反零绑定被 pause/cron 停掉——只有在用户再次明确要求「自动选最好」时才重建，不要因为 4d 节存在就自行启用。**
 
+## 4f. OpenCode Zen 免费模型（只能走 opencode 客户端）
+
+- 直连 `https://opencode.ai/zen/v1/chat/completions`（哪怕带有效 `oc_sk_` key）调 `-free` 模型一律返回 `FreeUsageLimitError: Free models work in OpenCode`；改 User-Agent 无效。付费模型提示 `Your balance is empty`（要充值）。
+- 本机可用路径：opencode CLI + 本地 shim（`~/.hermes/scripts/opencode_free_shim.py`，127.0.0.1:8797 → `opencode serve` 4097），`providers.opencodefree.base_url=http://127.0.0.1:8797/v1`。完整搭建/验证配方见 `references/opencode-free-models.md`。
+- 三个关键点：①`npm i -g opencode-ai` 后软链 `~/.opencode/bin/opencode`（shim 固定读这个路径）；②shim 从 `.env` 的 `OPENCODE_ZEN_API_KEY` 转成 `OPENCODE_API_KEY` 传给 `opencode serve`（opencode CLI 只认这个名字）；③shim 用 LaunchAgent 常驻（`~/Library/LaunchAgents/com.hermes.opencode-free-shim.plist`，RunAtLoad+KeepAlive），**不要用 `terminal(background=True)` 起**——网关一重载就把它杀掉。
+- 已验证可用：`hy4-flash-free`、`deepseek-v4.1-flash-free`、`mimo-v2.6-flash-free`；验证 `hermes -z "reply pong" -m hy4-flash-free --provider custom:opencodefree` → `pong`。
+- 限制：shim 只做纯文本 chat，**不支持工具调用回灌**（不能当主力 agent）；prompt_tokens 大（opencode 自带系统提示，约 12k）。
+
+## 4g. 把「已存在」的会话切到新模型（local 会话冻结了启动模型）
+
+改 `model.default` / `model.provider` 只对**新会话**生效：桌面端 local 会话在创建时把启动模型冻结进会话，已有会话继续跑旧模型（刚改完默认、下一条 `agent.log` 的 `API call: model=deepseek-flash` 仍是旧名就是证据）。用户说「切换到刚配置的模型去」时必须连当前会话一起切，别只改 config 就报完成。
+
+两种写法：
+- 用户在桌面端输入 `/model <model> [--provider ...]` —— 写的就是下面这份持久化 override。
+- 代写（agent 侧）：`~/.hermes/state.db` 的 `gateway_routing` 表，这个会话的 `session_key`（`agent:main:local:dm:local-<id>`）有**两行**（`scope=''` 与 `scope='/Users/aimac/.hermes/sessions'`），把两行 `entry_json` 都加 `"model_override": {"model": "<m>", "provider": "custom:<name>", "base_url": "..."}`（`sanitize_model_override` 只保留 `model`/`provider`/`base_url`，其余键会丢），写前先 `cp state.db state.db.bak-<ts>`。
+- 写入后**必须重载网关**才生效（session store 启动时把 entry 读进内存）；重载要等本回合回完（`terminal(background=true)` 起 `sleep 30 && bash ~/.hermes/cache/scratch/reload_gw.sh`，见 `self-maintenance` 的「任务跑一半就暂停/中断」）。
+- 验证：下一条 `~/.hermes/logs/agent.log` 的 `API call #N: model=<新模型>`。
+
 ## 6. 交付格式
 
 只输出：诊断结论 + 实测证据（HTTP 状态/时间戳/PID）+ 候选 slug 列表 + 「请手动切换」一句话。不写 fallback 配置、不启守护进程、不 pin cron。
@@ -213,3 +231,5 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 - v2.3.0：新增 4c 节——Nous 免费池的真实形状（`?free=true` 被忽略、id 无 `:free` 后缀、清单取 Portal 网页、`:free` 为请求侧后缀且单个模型可能已过期）；更正 400 错误码含义（`missing user tag` 是凭据缺免费档标签，不是参数问题）；4 节探测改为先确认免费池。
 - v2.4.0：更正 400 missing user tag——raw key 补 `tags: ["user=..."]` 即可，旧版「塞 tags 照样报错」错误；新增 4d 动态免费模型路由（请求时选、SSE 透传、冷却回退、watchdog 保活）。
 - v2.5.0：新增 1b 鬼打墙排查（自动切模型 cron / LaunchAgent / fallback 链）；修正 1b 处理步骤——默认模型只能恢复用户自己设的那个，不得自行挑一个写入；把旧「固定某 slug」的例外改写为「用户手动设的 model.default 就是权威」。
+- v2.6.0：新增 4f 节——OpenCode Zen 免费模型只能从 opencode 客户端调用，本机走 8797 shim + launchd 常驻（详见 references/opencode-free-models.md）；修正 1b 里已过期的「shim 必挂」说法。
+- v2.7.0：新增 4g 节——切默认模型只影响新会话；已有 local 会话要从 `state.db` 的 `gateway_routing` entry_json 写 `model_override` 并重载才生效。

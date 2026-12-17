@@ -144,8 +144,10 @@ hermes config get mcp_servers.fluxdown
 
 ## 修改配置后的注意事项
 1. 网关可能需要重启：`hermes gateway restart`
-2. 新 session 才会加载完整的 config 变更
+2. 新 session 才会加载完整的 config 变更；**已有会话不会因为改了 `model.default` 就换模型**（local 会话创建时冻结了启动模型）。要切当前会话写 `state.db` `gateway_routing` 的 `model_override` + 重载，见 `hermes-model-health` 4g 节。
 3. 用 `hermes config check` 验证 YAML 语法正确
+4. 嵌套子键是支持的：`hermes config set providers.opencodefree.base_url https://opencode.ai/zen/v1` 能直接改单个 provider 字段，之后 `hermes config get providers.opencodefree.base_url` 复核（不用整段重写）。
+5. **网关内重载会被守卫拦**（`kill -HUP`/`hermes gateway restart`/`launchctl kickstart` 都不行），且重载会切掉正在跑的回合和 background 任务。配方与替代写法见 `self-maintenance` 的「任务跑一半就暂停/中断」一节。
 
 ## 视觉路由：`auxiliary.vision` 非空会强制降级成文字描述
 
