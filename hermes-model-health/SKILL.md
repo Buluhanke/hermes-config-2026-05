@@ -1,7 +1,7 @@
 ---
 name: hermes-model-health
 description: "模型诊断、目录刷新与免费模型对比（零绑定）。Use when 模型报错/刷新模型/对比哪个更强。"
-version: 2.3.0
+version: 2.8.0
 author: Hermes Agent
 license: MIT
 platforms: [macos, linux]
@@ -207,6 +207,8 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 
 可复用实现：`~/.hermes/scripts/free_model_router.py`（候选列表在文件顶部，按需改；8991 端口）。**注意：该路由器及其 watchdog 已因违反零绑定被 pause/cron 停掉——只有在用户再次明确要求「自动选最好」时才重建，不要因为 4d 节存在就自行启用。**
 
+4d 补（多源）：源增加到 2 个以上、且其中有只支持 opencode 客户端的 Zen 免费源时，见 4h——回退机制同源，另加工具门槛、总预算与 shim 常驻三项。
+
 ## 4f. OpenCode Zen 免费模型（只能走 opencode 客户端）
 
 - 直连 `https://opencode.ai/zen/v1/chat/completions`（哪怕带有效 `oc_sk_` key）调 `-free` 模型一律返回 `FreeUsageLimitError: Free models work in OpenCode`；改 User-Agent 无效。付费模型提示 `Your balance is empty`（要充值）。
@@ -226,6 +228,32 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 - 写入后**必须重载网关**才生效（session store 启动时把 entry 读进内存）；重载要等本回合回完（`terminal(background=true)` 起 `sleep 30 && bash ~/.hermes/cache/scratch/reload_gw.sh`，见 `self-maintenance` 的「任务跑一半就暂停/中断」）。
 - 验证：下一条 `~/.hermes/logs/agent.log` 的 `API call #N: model=<新模型>`。
 
+## 4h. 多源免费池网关（aggregator：opencode CLI 桥 + OpenRouter 等）
+
+适用：用户要「永远有最好的免费模型」，且免费源分散在多个 vendor，部分只能走官方客户端（OpenCode Zen `-free` 只能从 opencode 客户端调，靠 `opencode serve` + shim 桥）。
+
+设计顺序：
+1. 每源独立：shim→opencode serve（Zen 免费）、OpenRouter `:free` 直连；各源维护自己的可用表（成功/失败计数、429 冷却），不互相替代探活。
+2. 单个 OpenAI 兼容端点对外，Hermes 只配一个 provider；请求按源优先级逐一尝试，某源失败才下一个；给整次请求设总预算（如 30–45s），挂源必须快速失败并回退。
+3. 目录定期刷新 + 实测：只把「实测能回复」的条目放进可用表；429 只冷却，不删；连续失败 N 次且刷新后目录仍无此条才停用。
+
+铁律/坑：
+- 绝不在持有进程锁的地方等 HTTP。锁只保护状态内存，网络/IO 必须在锁外；锁包住请求会让所有请求排队，表现成网关整体挂死。
+- 单次上游超时 10–20s、整次 30–45s；shim/opencode 挂时必须快速回退，不能无限等。无限等待是最常见的「网关死」假象。
+- 诊断先分层：日志每尝试写一行 `try <source>/<model>`。有 try 无响应 → 上游（shim/opencode）挂；全源 429 → 额度/限流；503 "no healthy model with tool support" → 工具不支持，不是上游。
+- 工具调用是独立门槛：纯文本 shim 不支持 tools，带 tools 的请求会 503。别把无工具支持的池设成 agent 默认（桌面/cron 会继承，读文件/改代码类任务会失效）——要么给池加 tool 探活/工具支持源，要么只用于纯文本场景，工具任务会话级覆盖到支持 tools 的源。
+- 用真客户端验，不只 curl：curl 200 只证明端点存活；跑 `hermes chat -q "reply ok" --oneshot` 并确认日志/输出里模型来自网关，才算 Hermes 接通。
+- 常驻：后台进程 + 每 10 分钟 `curl /health` 的 no_agent cron watchdog（死了重拉 shim/serve/网关）；gateway 内 `launchctl bootstrap`/`kill` 被守卫拦，自启/重启在 Hermes 之外的终端做。
+- 零绑定兼容：对外只暴露 `auto`/稳定默认模型，Hermes 配一个指向网关的 provider + 稳定 model 名；不写 `fallback_providers`、不给 cron `pinned`、不按请求改 `model.default`。这是用户对「自动用最好免费模型」的唯一例外，其他场景仍是手动切。
+- 目录来源别只看 `:free` 后缀：OpenRouter 靠它可靠，Nous 免费是 base id + 请求后缀且 Portal 页面才是权威（4c）；NVIDIA/TokenHub/ZAI/DeepSeek 的免费标识各不相同，403/空要记「不可用」别当「无免费档」。
+
+### 4h 补：工具支持必须用真多轮循环验证，单 tool call 不能当证据
+
+- 单 tool call 200 只证明模型能输出 `tool_calls`；Hermes 真正需要 assistant → tool role → assistant 的多轮循环。免费池实测中，单 call 通过、多轮循环返回 502/503（上游拒工具结果/并发 schema 或限流）。所以「能 tool」要两轮测，否则会把文本池设成 agent 默认，读文件/改代码/跑命令类任务失效。
+- 规则：免费池只标纯文本；需要工具的会话会话级覆盖到支持 tools 的源。不要给 cron 或默认模型挂免费工具池。
+- 验收用真客户端：`hermes chat -q "<能触发一次工具调用的问题>" --oneshot` 跑完并看日志里的 tool loop，不要只看 HTTP 200。
+- 用户选择纯免费：默认/自动路由只在免费源内，不用付费/Go 兜底；付费/Go 只作为用户手动会话覆盖。
+
 ## 6. 交付格式
 
 只输出：诊断结论 + 实测证据（HTTP 状态/时间戳/PID）+ 候选 slug 列表 + 「请手动切换」一句话。不写 fallback 配置、不启守护进程、不 pin cron。
@@ -241,3 +269,4 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 - v2.5.0：新增 1b 鬼打墙排查（自动切模型 cron / LaunchAgent / fallback 链）；修正 1b 处理步骤——默认模型只能恢复用户自己设的那个，不得自行挑一个写入；把旧「固定某 slug」的例外改写为「用户手动设的 model.default 就是权威」。
 - v2.6.0：新增 4f 节——OpenCode Zen 免费模型只能从 opencode 客户端调用，本机走 8797 shim + launchd 常驻（详见 references/opencode-free-models.md）；修正 1b 里已过期的「shim 必挂」说法。
 - v2.7.0：新增 4g 节——切默认模型只影响新会话；已有 local 会话要从 `state.db` 的 `gateway_routing` entry_json 写 `model_override` 并重载才生效。
+- v2.8.0：新增 4h 节——多源免费池网关（aggregator）：锁不能包 HTTP、短超时与总预算、按源冷却与删除分离、工具调用独立门槛（纯文本 shim → 503）、用真客户端验而非只 curl、gateway 内守卫限制、零绑定下的单端点用法。
