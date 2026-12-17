@@ -10,6 +10,7 @@
 - 付费模型需余额（`Your balance is empty`，组织 owner 在 console 充值）。
 - 协议面不等：GPT/Grok 走 `/responses`，Claude/Qwen 走 Anthropic `/messages`，只有 DeepSeek/MiniMax/GLM/Kimi 等走 OpenAI 兼容 chat/completions。
 - `GET https://opencode.ai/zen/v1/models` 免 key 可拉，132 条，`-free` 后缀的模型能列出来但调不动（同上）。
+- 网关门槛（2026-09 起）：免费请求要同时满足 `User-Agent: opencode/<版本>`、`x-opencode-session: ses_<...>`、body `stream:true`、带 OpenCode 工具名（read/edit/glob/grep/shell 至少 5 个）。缺一即 403/429。所以桥必须跑真 `opencode serve`，不要手拼 header 伪装成客户端——伪装随时被风控/ToS 政策击穿。
 
 ## 免费模型的可行路径（本地 shim，已跑通）
 
@@ -25,9 +26,12 @@
 - `hermes -z "reply pong" -m hy4-flash-free --provider custom:opencodefree` → `pong`
 - 已验证可用：hy4-flash-free / deepseek-v4.1-flash-free / mimo-v2.6-flash-free
 - 切默认：`hermes config set model.default hy4-flash-free` + `hermes config set model.provider custom:opencodefree`，改完要重载网关（见 `self-maintenance` 的重载铁律），再用不带 `-m/--provider` 的 `hermes -z` 实测一次才算生效。
+- 部署/复查脚本：`~/.hermes/scripts/deploy_opencode_free.sh`（幂等：检查 opencode 二进制与版本、serve :4097、shim :8797、provider 段是否存在，最后用无参数的 `hermes chat -q ... --oneshot` 打一次）。重跑即可，不要手动拼四步。
+- 默认生效的证据不能只看 CLI 输出（它不写模型名）：看 `~/.hermes/logs/opencode_free_shim.log` 里有无新的 `POST /v1/chat/completions 200`，并确认这次调用确实没带 `--provider/--model`。
 
 ## 限制
 
 - shim 只做纯文本 chat：不支持 tool calling 回灌 Hermes（工具调用以文字描述丢失）。
 - shim 把整段对话压一次 prompt，opencode 自带系统提示词 → prompt_tokens 大（~12k）。
 - shim 是同步阻塞实现，并发两个请求会排队；超时设 >150s（llm 响应慢时 curl 默认超时会误判失败）。
+- 把免费设成 `model.default` 是用户的显式选择（零绑定铁律下默认值由用户定，不是我代选），但代价要说清：免费路由不支持工具调用，**新会话和 cron 都会继承**这个默认，含读文件/改代码/跑命令的 agent 任务会失效。这类会话/任务用会话级覆盖到付费或 `opencode-go`；不要给 cron 加 `pinned` 来规避，那是另一篇违规。

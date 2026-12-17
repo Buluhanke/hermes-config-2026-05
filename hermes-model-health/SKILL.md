@@ -207,6 +207,7 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 - 三个关键点：①`npm i -g opencode-ai` 后软链 `~/.opencode/bin/opencode`（shim 固定读这个路径）；②shim 从 `.env` 的 `OPENCODE_ZEN_API_KEY` 转成 `OPENCODE_API_KEY` 传给 `opencode serve`（opencode CLI 只认这个名字）；③shim 用 LaunchAgent 常驻（`~/Library/LaunchAgents/com.hermes.opencode-free-shim.plist`，RunAtLoad+KeepAlive），**不要用 `terminal(background=True)` 起**——网关一重载就把它杀掉。
 - 已验证可用：`hy4-flash-free`、`deepseek-v4.1-flash-free`、`mimo-v2.6-flash-free`；验证 `hermes -z "reply pong" -m hy4-flash-free --provider custom:opencodefree` → `pong`。
 - 限制：shim 只做纯文本 chat，**不支持工具调用回灌**（不能当主力 agent）；prompt_tokens 大（opencode 自带系统提示，约 12k）。
+- 把免费设成 `model.default` 是用户的显式选择（零绑定下默认值由用户定），但免费路由不支持工具调用，**新会话和 cron 会继承**这个默认，含读文件/改代码/跑命令的任务会失效——这类必须会话级覆盖到付费或 `opencode-go`，不要用 cron `pinned` 规避。
 
 ## 4g. 把「已存在」的会话切到新模型（local 会话冻结了启动模型）
 
