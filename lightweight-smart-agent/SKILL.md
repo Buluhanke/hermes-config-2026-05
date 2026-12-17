@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.15
+version: 1.1.16
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -205,7 +205,7 @@ fact_store add:
 - `hermesatlas.com` — 社区生态
 - `github.com/0xNyk/awesome-hermes-agent` — 社区策管
 - `hermes-agent.ai/changelog` — 变更日志
-- `github.com/modelcontextprotocol/ext-skills` — Skills over MCP 规范：SEP-2640 已 Final（2026-09-13 合并），n8n 2.45+ 提供预览支持，Hermes 本机仍不支持，跟踪不安装；MCP server 随工具发布 SKILL.md，host 须按清单校验 SHA-256 且无人值守 fail-closed。与 WebMCP 同属「agent 能力外部化」线。2026-12-15 状态：Chrome WebMCP origin trial 延至 Chrome 162（至 2027-03-30），新 API 计划在 166 前上船、无发布日期；SEP-2640 Final、n8n 仅预览。
+- `github.com/modelcontextprotocol/ext-skills` — Skills over MCP 规范：SEP-2640 已 Final（2026-09-13 合并），n8n 2.45+ 提供预览支持，Hermes 本机仍不支持，跟踪不安装；MCP server 随工具发布 SKILL.md，host 须按清单校验 SHA-256 且无人值守 fail-closed。与 WebMCP 同属「agent 能力外部化」线。2026-12-15 状态：Chrome WebMCP origin trial 延至 Chrome 162（至 2027-03-30），新 API 计划在 166 前上船、无发布日期；SEP-2640 Final、n8n 仅预览。2026-12-17 复核：SEP-2640 规范仍写 beta、SDK/host 支持仍在建设（Hermes PR #160962 仍 open）；WebMCP 162 截止 2027-03-30、新 API 166 前、无 ship date，2026-10-08 起 declarative 被规范侧搁置、JS 工具更稳。
 
 ## 与现有技能的关系
 
@@ -236,6 +236,7 @@ fact_store add:
 14. 版本节奏：v1.0.3 (2026-12-12) 滚了 v1.0.2 后 ~372 PR / 1,660 commit，无破坏性变更（主要是桌面/更新器/语音与 Gemini Transcribe 等新增），v1.1.0 才发布 1.0.0–1.0.3 的完整说明版；canary 滚动中不升级。patch 版无存储层/持久化重构可更新，但网关重启照第 13 条处理。
 15. 更新检查被「过期锁」堵住的判据与处置：`hermes update --check` 报「a source update could not be finished automatically (6 attempts)」+「a source update is unfinished」时，先排除真更新：`git describe --tags`=最新 tag（v1.0.3=0d11464）、`git status` 干净、`ps aux | grep -i 'hermes.*update'` 无更新进程、`~/.hermes/.hermes-update-*.lock` 距今 >1 天且 `lsof <lock>` 无持有者——这不是卡死，是 2026-11-25 14:28 留下的两份过期锁（19 天旧）。处置：`rm` 那两个锁，重跑 `hermes update --check` 应变为「✓ Up to date with the latest release (stable v1.0.3 (0d1146454c1f))」。2026-12-14 实测：删锁后 check 结论正确（两条警告行仍残留但不影响结论）。反例：锁 <1h 或有进程持有则勿删——真更新途中删锁会让 CLI 启动/合并受损，先找更新进程等它结束。
 16. `hermes update` 结论要拆「源码/CLI」与「桌面构建」：2026-12-15 已是 v1.0.4 (3158e0779add)、网关 `/health`=1.0.4、CLI 更新后 exit 0，但报 `Desktop app build owed: desktop dependencies failed`——Electron 44.10.2 运行时安装抛 `Cannot find module .../electron@44.10.2.../node_modules/electron/install.js`（pnpm 依赖回退到旧状态），随后无 desktop 重试成功，TUI/Web 就绪。CLI/TUI/Web/网关可用，仅桌面端构建挂起，不阻塞自动化；要修则 `cd ~/.hermes/hermes-agent && pnpm rebuild electron` 后再 `hermes update`，不用桌面端则 `hermes uninstall --gui` 让后续更新不再构建它（2026-12-15 实测 /Applications/Hermes.app 存在，未动）。另：更新会提示 4 条 >7 天的 `hermes-update-autostash-*`（stash@{0..4}，2026-07/10），只列不动——working tree 干净、stash 未应用，drop 前须人工确认。
+17. 发布信号读取（2026-12-17 实测）：v1.0.5 (2026-12-16, e84079c39520, 358 PR since v1.0.4) 与 v1.0.6 (2026-12-16 23:03, bfc3c81caa28, 246 commits since v1.0.5) 都是 patch，没有 curated 说明——v1.1.0 才会发布 v1.0.0 以来的完整说明。判据：patch 只为修具体 bug/桌面构建升级而升，不为功能；v1.1.0 发布前若见存储层/持久化重构仍按第 7 条暂缓。v1.0.6 内容：Cloud 移动推送配对后网关重连、桌面崩溃恢复提示、聊天超大请求防会话重置、终端超时信息可读。两点操作注意：(a) `git log origin/main` 可能停在旧 commit（实测 4da9081ca7/2026-12-08），判版本用 tag/commit/`hermes --version`，不要用 origin/main。(b) 更新进行中会持锁，`hermes` 子命令会阻塞（实测 60s 超时），更新跑完前别并发调用 hermes CLI。
 
 ## 版本历史
 
