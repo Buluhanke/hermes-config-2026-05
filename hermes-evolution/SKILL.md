@@ -668,3 +668,25 @@ Jarvis 启动脚本：`~/.hermes/scripts/jarvis_start.sh`（4 步自检）
 **数据写入硬规则（本轮新增 ⑦）**：⑦ cron 下并发写库——写前查 `no_kw`、写后重查（本轮 1662 来自 22:0x 其他任务，轮间快照报不出）；插入前逐条重读 `MAX+1`，插入后验证 `typeof(fact_id)='integer'`、`tags NOT LIKE 'keywords:%'`=0、FTS 能召回新 id。
 
 **本轮落地/未落地**：双方向均走完。已落地：7 条知识落库（1663–1669：SBX / VISE / 2612.22689 / 2612.19209 / RSI-Audit / CoGrow / RedRSI-RL）+ 1 条 tags 修复（1662）+ 备份 20261215-2300 + SKILL.md 固化（L3 ㉖–㉙ + 硬规则 ⑦）+ b_paper 复核（680→680→680，delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
+
+---
+
+## 2026-12-17 每日进化（cron 双方向实测）
+
+> 前置自检：`fallback_providers: []`、无 `fallback_model`（零绑定铁律符合）；Gateway `state=running` PID 1299、日志 09:37:00–09:37:07 实时（活）。改库前备份 `memory_store.db.bak-20261217-0937`（7,213,056 bytes）。`web_search` 可用（3 组取证：arXiv/Nature 论文、OSWorld 榜、GitHub harness 工具）。
+
+**方向一 · 新知识 6 条**（全过 `fact_gate` score 71、DB probe 相似度 ≤0.086、无近重复）→ SQLite 直连落库 **fact_id 1680–1685**；写入瞬间库 703 条，09:4x 并发任务另增 9 条，现 712 条；ID 均 integer、`tags` 以 `keywords:` 开头、LIKE 召回实测（Skill-SEC→1、CASCADE→1、harness-evolve→1、Proteus→1、penguin-harness→1）。要点：
+- **Skill-SEC（2612.20695，12-13）**：先从"当前 skill + 修复历史"推断未覆盖的失败模式，再选任务去实测；只有执行证据支持可迁移才接受编辑；在不变的 skill 上新任务结果达到经验稳定就停，不再反复验证。4 benchmark × 5 模型：较无技能 **+11.29–20.41 点**，较静态初始技能 **+11.30–16.19 点**，evolution token 较 SkillOpt 少中位 **35.7×**、较 SkillOpt-Lite **20.7×**，20 组中 16 组第一或并列第一（仅 GPT-6-Luna 落后 1.04 点但成本低 15.3×）。→ 修 skill 前先定"这次该测哪类失败"，预算上限写进 skill；无差别多 epoch 不是进化。
+- **CASCADE（Nature Machine Intelligence，2026-12-16 发表）**：自进化 skill 框架，SciSkillBench 116 项材料/化学研究任务，GPT-5 **94.5%**，同 backbone 下 Codex 85.3%、OpenClaw 82.8%；跨模型迁移：GPT-4.1-mini 读取 GPT-5 建立的 skill 库，成功率 **72.8→96.6**（接近 GPT-5 自有 98.3）。→ 技能库应让弱模型能读强模型的技能（要带适用条件），并把"技能可迁移"当设计目标；但跨模型仍可能过拟合（见 12-06 的 SkillOpt 反例：GPT-5.6-sol 62.0 无技能 vs 训在 Qwen3.5-9B 的 skill 13.6）。
+- **OSWorld-Verified 12-16 榜**：361 任务，维护者实测榜首 Intelligence-Indeed Agent **90.19**，claude-fable-5[1m] **85.96**、Pointer+Opus 4.7 **83.64**、opus-5[1m] **83.39**、Coasty CUA v1 **82.81**、Holo3-35B-A3B **82.56**；Qwen3.8 Max 86.1 仅为厂商自报，且 **34/36 条为 lab-reported**。→ 引用必须标 verified / lab-reported / estimated，别把 86.1 混进"维护者实测"排名。
+- **harness-evolve（sidreddy88/harness-evolve）**：先量运行噪声，编辑只有超过噪声带、过守护案例、且优于"原 agent 跑两次"才入库；生产诊断 agent（DeepSeek-V4.1-Flash）7.4 小时只接受 **2 条**，held-out 66 题 78.8→89.9（$0.040/题 vs best-of-2 89.9% 需 $0.066）；同优化器在 Sonnet 5 一轮 **0 条接受**——都落在噪声内或破守护。→ 0 接受是正常结果，晋升门要写死"噪声带 + 守护 + 替代基线"，别用单次 +3 当增益。
+- **Proteus（proteus-evolve/Proteus，117★，MIT）**：把"怎么改进（method）/agent 怎么运行（runtime）/怎么评估（protocol）"三者解耦，harness 可换 Pi/DeepSeek/Codex/HTTP adapter；源代码进化时所有阶段跑"最后有效 harness"，只改独立候选，候选激活前校验，失败候选保留可修。→ 别让 proposer 和执行者共用同一个会坏的运行时；候选与激活分离、失败保留。
+- **penguin-harness v0.2.23（12-16）**：agent 浏览器使用中可把控制权交给人类（turn 内/会话结束/30 秒无命令时交还，命令返回 `user_in_control`），并内置 `@penguinharness/rsi-workbench` 插件，装 RRSI/OPRO/APE/ACE/AWM/SkillOpt/OpenSkill/TRACE 工具包；每个候选生成新 Agent State 版本并快照，任何一轮可回滚，benchmark 按 agent 存放。→ RSI 产品化不只是改 prompt：要有交接点 + 每轮版本快照可回滚，否则用户不敢让 agent 碰浏览器。
+
+**方向二 · 冗余/断根（本轮抓到回弹 6 条，非本 skill 生成器）**：初查 `without_keywords`=**6**（1670–1675，22:0x 另一任务直插，tags 为裸逗号列表）→ 批量 UPDATE 成 `keywords: <原tags> | orig_tags: <原tags>` 后归 **0**。复核 `b_paper()` 连跑两次 facts **712→712→712**（delta 0，断根持续有效），产物落 `knowledge/arxiv/2026-12-17.md`（8 篇），不写 fact_store。审计 357 skill、结晶垃圾 0、无描述 0、埋藏 0；6 组重复全是 ui-ux-pro-max 工具双目录（保留，非冗余）；2 个极小文件为合法 stub。教训：本轮同样是"我自己的/并发任务的插入格式不合审计口径"，不是生成器回弹——`without_keywords` 回弹要先看 fact_id 时间点确认谁写的，再决定补标签还是断根生成器（11-28 生成器黑手、12-11/12-12/12-15 都曾是个例直插）。
+
+**L3 本轮新增规则**：㉚ token 效率要随精度报、终止条件写进 skill（Skill-SEC 35.7×/20.7× 省 token 且 +11.29–20.41 点，2612.20695）→ 迭代上限/稳定性检测写明，别开盲 epoch。㉛ 晋升门先量噪声，0 接受是正常结论（harness-evolve：Sonnet 5 0 接受、7.4h 仅 2 编辑，2612.16328 口径的 HarnessWeaver 也只报 first-encounter 与最终轮两段）→ 门要定义噪声带/守护/替代基线，单次波动不得当增益。㉜ 跨模型迁移要显式声明适用条件，弱模型读强模型技能可 72.8→96.6 但别假定通吃（CASCADE vs 12-06 SkillOpt 跨模型 13.6 反例）→ 技能带"适用模型/任务族"，跨模型前做小范围验证。㉝ 引用分数先分证据层级：verified 90.19 / lab-reported 86.1 / estimated 预测，34/36 条 lab-reported 就不得写成"榜首 90.19 之外"的混排（OSWorld 12-16）。㉞ RSI 产品层要有人机交接与每轮版本快照（penguin-harness hand-back + State 版本回滚），否则无法落到生产。
+
+**数据写入硬规则（本轮新增 ⑧）**：⑧ cron 下多任务并发写库——本轮 703→712 之间 9 条来自 22:0x 以外的并发任务，轮间快照不能报 ID 段；每次写入前重读 `MAX+1`、写后查 `bad_id`/`no_kw` 并逐条 LIKE 召回新 rowid，别用上一轮统计报"新增 ID"。
+
+**本轮落地/未落地**：双方向均走完。已落地：6 条知识落库（1680–1685：Skill-SEC / CASCADE / OSWorld 12-16 / harness-evolve / Proteus / penguin-harness v0.2.23）+ 6 条 tags 修复（1670–1675）+ 备份 20261217-0937 + SKILL.md 固化（L3 ㉚–㉞ + 硬规则 ⑧）+ b_paper 复核（712→712→712，delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
