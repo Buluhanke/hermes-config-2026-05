@@ -45,6 +45,13 @@ triggers:
 python3 ~/.hermes/skills/hermes-vision-route/scripts/ocr_crosscheck.py <图片> --reference <vlm转录.txt>
 ```
 
+### OCR/VLM 分工与免费模型可靠性（补充）
+- 百度 OCR 是 OCR 引擎，不是 VLM：只认字/部分结构，不做图片理解/选项推理；`bin_ocr_bbox` 给 bbox/坐标，百度 basic 主要给文字，不适合逐项点击。默认文本+坐标用 Apple Vision（离线、约 0.35s/张、bbox），百度并行/兜底；纯文字、模糊/小字/多语言时百度可能更好，冲突再用 VLM/人工。
+- 实测（小样本、40→8px 混合中英数）：Vision CER 0.043，百度 0.078；Vision 更准但不是压倒性，也不保证所有字号/语言/竖排/表格。干净图 8px 是原生 OCR 可靠下限；小字/压缩图先 `region` 裁切/2x 再读，别拿整图平均数外推。
+- 免费 VLM 随时可能 429/503/404/限额，不能当关键路径唯一依赖。文本/坐标用离线 OCR；语义/图片题可多路试探（GLM-4.6V-Flash、Gemini 3.8、Nemotron 等）取先返回且格式合法，关键题准备付费/人工兜底；不给 Hermes 主模型绑定/自动切。
+- 本地模型：用户当前不装本地模型；PaddleOCR-VL-1.6 等本地部署属于新增模型，默认不加，除非用户明确同意。不要因为“更强”就引入本地模型。
+- 微信/屏幕：Hermes 不能调微信内部“识别”API；抓屏（ADB `screencap`/scrcpy）或拉已存截图，用自己的 Vision/Baidu/VLM 识别；跨设备剪贴板不可靠。云端 OCR/VLM 会外发数据，敏感内容优先本地 Vision。
+
 ## 修复命令
 ```bash
 hermes config set auxiliary.vision.model ""

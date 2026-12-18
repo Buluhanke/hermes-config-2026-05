@@ -176,40 +176,30 @@ No extra dependencies needed — pymupdf covers split, merge, search, and text e
 
 ---
 
-## 图像 OCR：百度 OCR + macOS Vision 并行
+## 图像 OCR：Vision 优先，百度交叉/兜底
 
-### 为什么需要并行？
+**选型**：文字、bbox、点击坐标用 macOS Vision（`bin_ocr_bbox` 或 v2）；纯文字/模糊/多语言可用百度并行交叉；两者都只认字，不负责看图选选项，语义/图题交 VLM。Vision 离线、快、可出 bbox；百度有免费额度/网络依赖。
 
-| 方案 | 中文准确率 | 速度 | 费用 | 离线 |
-|------|-----------|------|------|------|
-| 百度 OCR | ~95% | 150-300ms | 免费额度1000次/天 | ❌ |
-| macOS Vision | ~97% | 230ms | 0元 | ✅ |
+**入口**：
+- `~/bin_ocr_bbox <image>` — v1 top1，快速。
+- `~/bin_ocr_bbox_v2 <image> --top 3 [--no-correction] [--langs ...]` — 候选/纠错开关。
+- `python3 ~/.hermes/scripts/vision_ocr.py <image> --top 3 --correction false --auto-scale` — 预处理 + auto 2x + ROI/分块，输出 `cx/cy`。
+- `~/bin_ocr_bbox_auto <image>` — 考试默认（top3、关纠错、auto 2x、zh-Hans/en-US）。
+- `python scripts/parallel_ocr.py` — 旧版字符数评分，只作粗略，不用于准确率判断。
+- `.../hermes-vision-route/scripts/ocr_crosscheck.py` — 有参照转录时的并行交叉。
 
-**测试发现**：macOS Vision 误识率更低，尤其是“全/偏”之类的相似字，百度 OCR 常错。
+**流程**：
+1. 需要 bbox/点按 → Vision；小字/低对比先 ROI 或 2x。auto 2x 只在 1x 平均置信度 < 0.5 时开，否则 1x；2x2 分块只给噪点/重复片段，干净页会拆行，不要默认。
+2. 纯文字/多语言 → 百度交叉；用参照/CER 选，不用字符数。
+3. 图片/图形/推理 → VLM；OCR 只给文本/坐标。
+4. 考试流：`pad_quiz.py` 用 auto OCR、失败回退旧；`pad_exam.py` 正常走 `pq.ocr()`，`ocr_enh` 预先 2x 后用旧 binary（不要再给 v2 auto，否则双倍放大）。`pad_quiz` 答案来自 App 显示答案，`pad_exam` 来自 LLM；都不是独立知识库。
+5. 若 App/系统可暴露文本+坐标（Accessibility/UI 树），优先用它；OCR 留给画布/图片。
 
-### 使用方法
+**陷阱**：
+- `topCandidates(3)` 常只返回一个候选，top3 不等于一定更准。
+- 语言纠错可能把 A 改 R、0 改 O；选项/字母用关纠错，题干可开。
+- 只合并重叠/相似 bbox；不要把同行片段追加到行尾，会把 A/B/C/D 顺序写乱。
+- `bin_ocr_bbox_auto` 不是无脑更好：合成测试噪点 0.085 vs 2x2 分块 0.008，但干净页 2x2 0.051；按场景选。
+- 合成 CER 不能外推实战；真实屏幕/字号/光照要重测。
 
-```bash
-# 并行调用，取准确率更高的结果
-python scripts/parallel_ocr.py <图片路径>
-
-# 或分别调用
-python ~/.hermes/scripts/baidu_ocr.py image.png      # 百度 OCR
-python ~/.hermes/scripts/macos_vision_ocr.swift image.png  # macOS Vision
-```
-
-### 脚本文件
-
-- `scripts/parallel_ocr.py` — 旧版并行脚本（顺序调用、字数评分）
-- 增强版：`~/.hermes/skills/hermes-vision-route/scripts/ocr_crosscheck.py` — 真并行 + `--reference` 传原生 VLM 转录做参照挑更准者，原生视觉优先时为推荐入口
-
-### 脚本依赖
-
-- `baidu_ocr.py`：已配置 BAIDU_API_KEY/BAIDU_SECRET_KEY
-- `macos_vision_ocr.swift`：macOS 10.15+，Swift 5+
-
-### 评分逻辑
-
-1. 中文字符数 × 2 + 总字符数 = 基础分
-2. macOS Vision 结果额外 +10 分（准确率优势）
-3. 分数更高者输出
+深度命令、分块阈值和基准见 `references/vision-ocr-v2.md`。
