@@ -277,6 +277,10 @@ device.screenshot()               # 截图
 
 清理和装 App 的完整流程、可删与绝不能删的清单、APK 校验、**升级不丢配置（包名变更判断、adb backup 盲区、用 dex 扫类名定位隐藏迁移入口、离线导出/导入实测流程）**见 `references/device-maintenance.md`。
 铁律：清理前先分类并向用户确认范围；账号数据、刷机备份、lamda 运行时一律不动。
+
+## 性能排障（设备变慢/卡顿）
+
+变卡先按 `references/performance-triage.md` 取证，别凭"存储满"下结论。铁律：判内存/交换压力看 `MemAvailable` + `SwapFree` + LMK 日志——**`/` 显示 100% 常是只读 erofs 系统镜像，正常**；前台 App 还在用时绝不 `am force-stop` 它，先让用户收尾。
 升级铁律：包名或大版本变了，**不要**直接搬数据目录或改包名 restore，先扫 dex 找 App 自带的迁移 Activity。
 
 ## 关闭系统 OTA 自动升级（小爱音箱 X08A 实测配方）

@@ -295,6 +295,15 @@ hermes skills repair-official <name>  # 修溯源（如 "path missing" 警告）
 - 审计扫出的 `[SKILL_PRUNED]` 可能是误报：先 grep 看是技能正文还是代码示例里的字符串。
 - 分类伞包（apple/research/devops 等嵌套目录）是正常结构，depth>1 的 SKILL.md 能正常加载，不要乱扁平化。
 
+## 全库复盘 SOP（漂移核对，供"审/更新全部技能"）
+
+1. 盘点：`find ~/.hermes/skills -name SKILL.md` 计数；按 `name` 聚类（同名多副本多为 vendored/分类副本，先定 canonical、暂不删）；用 md5 找内容完全重复（通常只出现在 ui-ux-pro-max 这类 vendored 内部）。
+2. 分类：第三方 canonical（anthropics/mattpocock/superpowers/ui-ux-pro-max 等）优先比上游/版本、只补丁偏差；自研才重写。用户说"全都要"时第三方也纳入，但方式仍是"比上游 + 局部补丁"，不是整份重写（重写 canonical 会偏差）。
+3. 只核对时效性主张（版本/标志位/端口/接口/价格/CLI 标志），稳定正文不重写；网页或上游比对，差异才补丁。
+4. 批次执行（8–12），每批给"文件 | 改/不改 | 理由 | 验证"，队列文件落盘（TSV，status: todo/verified-nochange/patched）。**verified-nochange 是有效结果**，不是"没做完"；0 补丁也要说明证据。
+5. 写权限：只有 `hermes curator lock` 阻止改；`adopt` 不是 patch 许可证（会让旧 skill 被 curator 归档），别靠 adopt 判断能不能改——改前查 `~/.hermes/skills/.usage.json` 的 locked/pinned。用户手写/agent-created 的 skill 默认可 patch（除非 locked）。
+6. 改 bundled 后必 `hermes skills reset <name>`（否则被 user-modified 标记、永久跳过官方更新）。
+
 ## 2026 更优方案（全网调研 2026-08 迭代）
 Hermes v0.12.0 官方已内置 Curator（aux model 后台自动巡检/整理 skill 库、淘汰失效技能），可替代部分手工固化。
 备份：Dicklesworthstone/agent_settings_backup_script（git 版本化、按大小轮转、易恢复）。
