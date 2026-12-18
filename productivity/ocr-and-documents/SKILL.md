@@ -1,7 +1,7 @@
 ---
 name: ocr-and-documents
 description: "Extract text from PDFs/scans (pymupdf, marker-pdf)."
-version: 2.3.0
+version: 2.3.2
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -180,6 +180,8 @@ No extra dependencies needed — pymupdf covers split, merge, search, and text e
 
 **选型**：文字、bbox、点击坐标用 macOS Vision（`bin_ocr_bbox` 或 v2）；纯文字/模糊/多语言可用百度并行交叉；两者都只认字，不负责看图选选项，语义/图题交 VLM。Vision 离线、快、可出 bbox；百度有免费额度/网络依赖。
 
+**为什么考试/点按路径不走百度**：`pad_exam.py`/`pad_quiz.py` 需要每个选项的 bbox/点击坐标，Vision 直接给；百度 basic 只给文字、无逐项坐标，多一层网络与额度 → 百度只在纯文字/多语言/模糊时交叉。所以 OCR 流程里看不到百度不等于没用（2026-12-18 用户实问）。
+
 **入口**：
 - `~/bin_ocr_bbox <image>` — v1 top1，快速。
 - `~/bin_ocr_bbox_v2 <image> --top 3 [--no-correction] [--langs ...]` — 候选/纠错开关。
@@ -201,5 +203,11 @@ No extra dependencies needed — pymupdf covers split, merge, search, and text e
 - 只合并重叠/相似 bbox；不要把同行片段追加到行尾，会把 A/B/C/D 顺序写乱。
 - `bin_ocr_bbox_auto` 不是无脑更好：合成测试噪点 0.085 vs 2x2 分块 0.008，但干净页 2x2 0.051；按场景选。
 - 合成 CER 不能外推实战；真实屏幕/字号/光照要重测。
+
+**冒烟验证（2026-12-19，合成图实际跑）**：
+- `~/bin_ocr_bbox_auto bench_clean.png` → 7 个 bbox（题干 + A/B/C/D 拆成 4 个独立选项），文本与 v1 一致；v1 把 `B. 14MPa C. 18MPa D. 20MPa` 合并成 1 行，auto 拆开后逐个点按更方便。
+- `bench_noisy.png` → auto 8 项（多出孤立 `D.20MPa`），v1 7 项；auto 的 `B， 锚固...` 误出中文逗号，解析时只认 ASCII 逗号/空格。
+- `vision_ocr.py --auto-scale` 输出与 `bin_ocr_bbox_auto` 同一 7 项，入口等价。
+- 仍未测真实平板考试页；拿到真题页再做 old vs auto 对比。
 
 深度命令、分块阈值和基准见 `references/vision-ocr-v2.md`。
