@@ -83,7 +83,7 @@ rm -f <install_state_dir>/source-completion-pending
 4. **source-completion-pending**：存在时也会触发修复。修好后删除。
 5. **PYTHONPATH 污染**：运行外部命令前用 `env -i` 清环境。
 6. **预编译 wheel 版本**：pip 安装的 wheel 版本可能低于 pyproject.toml 锁定版本。同步更新锁文件，否则 uv sync 会覆盖。
-7. **跨机迁移别走重建路线**：如果报错来自另一台 Mac 拷来的 `~/.hermes`（CLI 卡死、`no dependency environment is committed`、`sample` 显示停在 `_dyld_start`），先清 `com.apple.quarantine`、改硬编码路径，再直接拷贝已构建的 venv 到目标机自己的 install-state 目录并重写 stamp；完整流程和判定依据见 `hermes-local-capabilities-macos` 技能里的 cross-machine-hermes-clone 参考文档。目标机拉不到包索引时 `hermes pm repair` / `uv sync` 会一直挂着，靠等修不好。
+7. **跨机迁移别走重建路线**：如果报错来自另一台 Mac 拷来的 `~/.hermes`（CLI 卡死、`no dependency environment is committed`、`sample` 显示停在 `_dyld_start`），先清 `com.apple.quarantine`、改硬编码路径，再直接拷贝已构建的 venv 到目标机自己的 install-state 目录并重写 stamp；完整流程和判定依据见 `hermes-local-capabilities-macos` 技能里的 cross-machine-hermes-clone 参考文档。目标机拉不到包索引时 `hermes pm repair` / `uv sync` 会一直挂着，靠等修不好——设 `UV_INDEX_URL`/`PIP_INDEX_URL` 指向清华镜像后重跑；updater 孤儿 worker 还在重试时先按 `hermes-agent` 的 troubleshooting「Update when the package index is unreachable」处理（杀 `hermes_cli/source_update` worker 再删 `install.lock`），否则下一次会以 another update is running 拒绝。
 
 8. **arm64→Intel 跨架构克隆（不能复用 venv）**：先 `uname -m` 确认。arm64 venv 的 `.so` 在 Intel 上是 `bad CPU type`，必须重建。两条前置判据（SSL 证书、目标平台 wheel 可用性）见下面第 9、10 条；踩坑链：
    - **依赖树可能整体绑死解释器**：若 `uv.lock` 把所有包标成 `python_full_version >= '3.14'`，降到 3.12 只会装上零个包，并在旧包元数据构建时报 `cannot import name 'msvccompiler' from 'distutils'` 之类的旁支错误。先读 `requires-python` 和 marker 再选解释器。

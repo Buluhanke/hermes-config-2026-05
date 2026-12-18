@@ -157,3 +157,28 @@ Rolling back: repeat the two-step switch above with `stable` (`--set-channel sta
 
 If the update dies in dependency resolution, don't assume network: `which git` must be the universal/arm64 build, because uv shells out to `git` to build git-sourced deps and an x86-only git shim on arm64 fails with `Bad CPU type`. See the PATH note under "Stuck or aborted `hermes update`" above.
 
+### Update when the package index is unreachable (pypi.org)
+
+Symptom: the update log ends in `Resolving Python dependencies failed` / `Installing Python dependencies failed` with TLS errors from `pypi.org` (`peer closed connection`, timeouts), and the next run refuses with `another update is already running ... a process it started still holds the checkout`.
+
+The updater re-runs dependency resolution in a fresh environment and leaves a detached `hermes_cli/source_update` worker retrying after the parent exits — killing the parent is not enough.
+
+1. Kill the worker, not just the parent:
+```bash
+pgrep -af "hermes_cli/source_update"   # one or more; kill each
+```
+2. Clear the stale install lock only after nothing holds it:
+```bash
+lsof ~/.hermes/installs/<install-key>/locks/install.lock   # must print nothing
+rm -f ~/.hermes/installs/<install-key>/locks/install.lock
+```
+3. Retry through a reachable index — pypi.org is unreliable from this machine (TLS EOF/timeouts), the Tsinghua mirror is not:
+```bash
+UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
+PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
+hermes update
+```
+4. Verify by state: `hermes --version` shows the new sha with no warning, `hermes update --check` says `Up to date`, and `git -C ~/.hermes/hermes-agent rev-parse HEAD` equals the receipt's `post_update.sha`.
+
+The desktop app updates separately through electron-updater (`app-update.yml` in the app bundle) and can sit one patch behind the CLI; when they disagree, compare `plutil -p "/Applications/Hermes Agent.app/Contents/Resources/install-stamp.json" | grep -E 'commit|displayVersion'` against `git -C ~/.hermes/hermes-agent rev-parse --short HEAD` and update whichever is behind.
+

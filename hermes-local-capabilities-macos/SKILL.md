@@ -71,6 +71,11 @@ A self-check like the one in this session covers: model/provider, toolsets enabl
 
 - **macOS SSH username is `mac` on macOS machines, not `kk` or `aimac`.** Many macOS machines set the short username as `mac` or the first 3 letters of the account name. `whoami` returns the short username for SSH. Always verify with `ssh mac@<IP>` unless the user specifies a different username.
 
+- **Desktop app version and CLI version are separate installs.** The desktop ships a
+  bundled payload (e.g. v1.0.7) while the CLI can be a git checkout a patch behind
+  (e.g. v1.0.6). When the user asks "what version do I have", check both — app
+  `Info.plist` vs `hermes --version` — and report them separately; quoting one as
+  the machine's version is wrong.
 - **Gateway 重载必须跑在对话进程树之外。** 对话内 `kill` / `restart` / `launchctl kickstart` 都会被引擎拦截，`hermes gateway restart` 从内部调用会杀掉调用它的 Gateway。另：不要用 `ps aux | grep 'hermes_cli.main serve'` 找 PID —— launchd 托管安装里进程被 `osascript -l JavaScript` 包着，这个模式匹配不到任何东西。
 
   **已验证可行的方法**：建一个 `no_agent=true` 的 cron job，脚本只做一件事——向 `launchctl list | awk '/ai\.hermes\.gateway/{print $1; exit}'` 取得的 PID 发 `kill -HUP`；然后 resume 并显式 run。launchd 会重新拉起新 PID。HUP 会走一次干净的关停（向 home channel 发 shutdown 通知）再重启，**当前 turn 会被中断**，这是重启确实发生的证据。
