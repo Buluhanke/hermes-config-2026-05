@@ -79,6 +79,19 @@ Gateway 是 Hermes 的命根子。Gateway 停了 = 所有能力归零。必须 2
 
 巡逻结果写入 `~/.hermes/logs/patrol/YYYYMMDD.txt`，有异常推送 Telegram Home channel。
 
+## Hermes 配置与 cron 自检（doctor 版）
+
+用户说「自检所有配置」「有什么要修复」「大体检」时，按这个顺序，不只看 gateway/磁盘：
+
+1. `hermes doctor`（全量）→ 逐条记 warning/error，区分「自动可修」「需手动」「环境/凭据缺失」；不要只看最后一条。
+2. `hermes doctor --fix` → 只修它能修的；**再跑一次 `hermes doctor`**。只修一次不等于修完，剩余项才是手动项；缺 key/OAuth/网络超时/额度类不要靠 `--fix` 假装解决。
+3. `hermes cron list` → 看 job 的 `last_status`/`last_error`；失败项用 `hermes cron run <id>` 复现。**手动 run 成功只证明任务本身可跑**，不证明调度/开机自启；仍看 `next_run_at` 和 `state`。
+4. 402 优先查全局降级链：`hermes config get fallback_providers`。非空且用户没明确要「失败才转移」→ `hermes config unset fallback_providers`（这是全局链，不是 `auxiliary.*.fallback_chain`）；job 若已锁模型/provider，先 `hermes cron edit --help` 确认解锁语法，再 `hermes cron run <id>` 验证。**不要为了 402 换 `model.default`**；402 的 cron 分诊细节见 `hermes-model-health` 5b。
+5. 配置改动：先备份（`cp ~/.hermes/config.yaml ~/.hermes/config.yaml.bak-YYYYMMDD`），用 `hermes config set/unset`；改后 `hermes config check` + `hermes -z "Reply with exactly: OK"` 验证完整 init。`patch`/`write_file` 直写 config.yaml 会被安全守卫拒绝。
+6. 交付四段：已修（带 doctor/run 证据）/剩余（带命令与原因）/可选（key、插件、缓存）/未验证（下次调度是否修复）。不用「搞定」「正常」收尾。
+
+**坑**：`hermes doctor --fix` 可能修依赖/旧配置，但不会修 402/额度/缺 key；必须二次 doctor 才知道剩余什么。cron 失败不能一律归「模型不好」：先查 `fallback_providers` 和 job 的 `model`/`pinned`，再看 provider 配额。手动 `cron run` 成功 ≠ 定时任务恢复；`Next run: None`/state 仍要查。
+
 ## Gateway 保活
 
 关键进程名：`hermes_cli.main serve`（不是桌面 App 主进程）

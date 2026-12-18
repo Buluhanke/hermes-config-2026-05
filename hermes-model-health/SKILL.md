@@ -1,7 +1,7 @@
 ---
 name: hermes-model-health
 description: "模型诊断、目录刷新与免费模型对比（零绑定）。Use when 模型报错/刷新模型/对比哪个更强。"
-version: 2.8.0
+version: 2.9.1
 author: Hermes Agent
 license: MIT
 platforms: [macos, linux]
@@ -177,6 +177,15 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 | `403 Forbidden` | key 过期/权限 | 报告需更新 key |
 | `Connection refused` | provider/OmniRoute 挂了 | 报告并等恢复；`curl --max-time 3 http://localhost:20128/health` 查 OmniRoute |
 
+### 5b. Cron job 402（不是单点模型问题）
+
+症状：`hermes cron list` 某 job `last_status=error`，`last_error` 含 HTTP 402 / free trial quota exhausted；但 `hermes -z`/手工直连该模型可能 200。
+
+1. `hermes cron run <id>` 复现；读 `~/.hermes/cron/jobs.json` 该 job 的 `model`/`provider`：`null` = 未锁、跟随主链；非 `null` = 已锁，先用 `hermes cron edit --help` 确认解锁语法再解锁，不要手工改 jobs.json。
+2. `hermes config get fallback_providers`：非空 = 全局降级链，可能把 job 路由到已耗尽的 tokenhub/hy4。用户没明确要「失败才转移」时 `hermes config unset fallback_providers`；`auxiliary.*.fallback_chain` 是另一类，别误删。
+3. 删/解锁后 `hermes cron run <id>` 验证；仍 402 才是 provider 额度/账号问题，报告 quota 与可选 `:free` slug，等用户手动。
+4. 不要用 `hermes model --refresh`/交互 picker 切模型；不给 cron pin。
+
 ## 4d. 动态免费模型路由（用户要「自动用最好」，请求时选，不 pin）
 
 适用：用户明确要「重新拉免费模型 + 动态自动用最好」。没明确要求时停在 4a/4b 给候选、等手动切——零绑定铁律不因这个需求放宽。
@@ -290,3 +299,4 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 - v2.7.0：新增 4g 节——切默认模型只影响新会话；已有 local 会话要从 `state.db` 的 `gateway_routing` entry_json 写 `model_override` 并重载才生效。
 - v2.8.0：新增 4h 节——多源免费池网关（aggregator）：锁不能包 HTTP、短超时与总预算、按源冷却与删除分离、工具调用独立门槛（纯文本 shim → 503）、用真客户端验而非只 curl、gateway 内守卫限制、零绑定下的单端点用法。
 - v2.9.0：新增 4h 补——守卫环境下的进程/端口管理（launchctl 拦截、重复实例、shim 复用住的旧 serve）、工具门槛的请求级重排（指定非工具模型不得绕过）、跨机复用（127.0.0.1 不共享、router 路径硬编码）与「自动更替」的授权取舍。
+- v2.9.1：新增 5b cron job 402 分诊（先看 job model/provider 与全局 fallback_providers，再验证；不把 402 当模型选择问题）。

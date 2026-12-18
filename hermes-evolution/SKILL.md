@@ -414,6 +414,14 @@ Layer 3: browser_exec
 
 **完成判定（全部满足才算进化完）**：auto-crystallized 技能数=0；`without_keywords`=0；`retrieval_count=-999` 的埋藏事实数=0；生成器二次运行新建数=0；产物落在 knowledge/ 而非 skills/；`git status` 干净。
 
+### 库存审计补充（skills / facts / cron / config）
+
+- **skills**：总 SKILL.md 数 ≠ 活跃技能数；先数目录数/名字数/内容哈希。字节级重复只出现在 vendored 工具双目录（ui-ux-pro-max 的 `.claude/skills` 与 `cli/assets/skills`），且被 CLI 模板/测试引用——这是打包副本，不是冗余，别删。同名但内容不同的嵌套版本是不同版本，不能按名字批删；先定 canonical、再比较，保留父本并可回滚。
+- **facts**：合并只做“同一主张 + 无独有数字/细节”。近重复但数字不同（如 69.7 vs 68.4、66.25 vs 61.25）是互补，不是冗余；`fact_store merge` 只保留被合并者的文本，丢弃多出来的细节，故拒绝合并不是工具问题。若用户明确要求合并，用 `accept_loss` 并先说明会丢什么；否则补齐文本后再合并。
+- **cron**：重复看“同一 prompt + 同一 skills + 同一 schedule”，不看同一小时；不同任务同日/同小时是正常流水。候选：同一 one-shot 重复、空 prompt 且与另一条重复、已停且报错的 router 任务；备份 `jobs.json`，逐个 `hermes cron remove`，后验证数量与 last run。删除前确认不是流水环节（如 22:00/23:00 两阶段进化）。
+- **config**：`streaming.enabled` 是总开关（控制是否流式），`display.streaming` 只是 token 渲染；两者不等价，见/不见不能反推。`session_reset.mode` 只有装插件后才有 idle/每日行为；没装则设了也没用。`providers.<x>.api_key_env` 与 `key_env` 都被代码认可，常为重复，留一个不影响但要查实际生效。已 disabled 的整块（如 moa）和生成元数据（`known_plugin_toolsets`、`_left_core_*`）是冗余但非故障；碰改前先查代码是否读取。
+- **验证**：清理后手动触发代表性 cron 任务并读其输出文件（不是只看 last_status=ok）；技能删/改后跑一次加载/测试；config 改后用 `hermes doctor` + 一个真实调用确认。旧错误只留历史，今天的状态要看本次运行。
+
 ⚠️ 判断冗余时看"有没有可执行内容"：单条 fact 复述 = 垃圾（知识留在 fact_store 即可）；有步骤/脚本/触发器 = 真技能，保留。
 
 ### 配套：fact_store 写入门控（2026-11-22）
