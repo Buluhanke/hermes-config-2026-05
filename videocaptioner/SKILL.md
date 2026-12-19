@@ -51,4 +51,5 @@ videocaptioner gui
 
 - 无 LLM key 时跑 `process` 可能失败或跳过 AI 环节；纯免费流程显式 `--asr bijian --translator bing`，并按 `--help` 关掉 AI 润色/断句。
 - `yt-dlp` 警告：在线下载可能失败，`brew upgrade yt-dlp`。
+- 若报 `numpy._core...`/pydantic 错误：多半是 `PYTHONPATH` 指向 3.14 venv → `unset PYTHONPATH` 或 `env -u PYTHONPATH videocaptioner ...`。
 - GUI 占用界面/字体，批处理优先 CLI。

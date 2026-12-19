@@ -52,6 +52,11 @@ python3 ~/.hermes/skills/hermes-vision-route/scripts/ocr_crosscheck.py <图片> 
 - 本地模型：用户当前不装本地模型；PaddleOCR-VL-1.6 等本地部署属于新增模型，默认不加，除非用户明确同意。不要因为“更强”就引入本地模型。
 - 微信/屏幕：Hermes 不能调微信内部“识别”API；抓屏（ADB `screencap`/scrcpy）或拉已存截图，用自己的 Vision/Baidu/VLM 识别；跨设备剪贴板不可靠。云端 OCR/VLM 会外发数据，敏感内容优先本地 Vision。
 
+## 托管 OCR 提供商
+
+- 云端 OCR 走脚本化接入：配置在本地、脚本内读取、批处理前用已知文本做冒烟测试；凭据不进入对话或命令行。
+- 它只给纯文本，不给布局/表格结构；要结构化输出别指望它。
+
 ## 修复命令
 ```bash
 hermes config set auxiliary.vision.model ""

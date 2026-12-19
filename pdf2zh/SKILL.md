@@ -64,4 +64,5 @@ pdf2zh --mcp --sse                        # HTTP/SSE 模式，端口看日志
 
 - 当前版本不支持 `--ultrafast` 时会报 `unrecognized arguments`；README 可能写了更新版/分支，别用该参数。
 - 429/403 是服务端限流/拦截，退避或换 key/服务，别高频重试。
+- 若报 `numpy._core._multiarray_umath`/pydantic 错误：环境里常有 `PYTHONPATH` 指向 3.14 venv → `unset PYTHONPATH` 或 `env -u PYTHONPATH pdf2zh ...`；检查脚本会自动剔除。
 - 输出与缓存复用：翻译结果有缓存，改文本/参数不出结果时用 `--ignore-cache`。

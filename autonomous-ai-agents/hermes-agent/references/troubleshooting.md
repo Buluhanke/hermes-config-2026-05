@@ -182,3 +182,9 @@ hermes update
 
 The desktop app updates separately through electron-updater (`app-update.yml` in the app bundle) and can sit one patch behind the CLI; when they disagree, compare `plutil -p "/Applications/Hermes Agent.app/Contents/Resources/install-stamp.json" | grep -E 'commit|displayVersion'` against `git -C ~/.hermes/hermes-agent rev-parse --short HEAD` and update whichever is behind.
 
+### Multiple Hermes app bundles and desktop install cleanup
+
+- **Identify the runtime bundle, not the name.** The real desktop app has bundle id `com.nousresearch.hermes-bundled` and ships `Contents/Resources/agent-payload`; `com.nousresearch.hermes.setup` is a v0.0.1 installer/launcher stub (tens of MB, icon + setup binary only) that holds no agent, skills, or memories. Check with `defaults read <app>/Contents/Info.plist | grep -E 'CFBundleIdentifier|CFBundleShortVersionString'` and `ls <app>/Contents/Resources/`.
+- **Data lives outside the .app.** Config, skills, memories, and sessions are under `$HERMES_HOME` (~/.hermes); the Electron support dir is cache/cookies only. Removing an .app does not touch them — but check `System Events` login items and launch agents before deleting, and repoint or remove any login item still pointing at the old path, or login will silently fail to start the app.
+- **Two update chains, two versions.** The CLI tracks git + `hermes update`; the desktop app tracks electron-updater. Compare the app's `install-stamp.json` commit/displayVersion against `git rev-parse HEAD` and `hermes --version`, and update whichever is behind — a current CLI does not mean a current desktop build.
+

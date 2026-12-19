@@ -278,6 +278,13 @@ python3 ~/.hermes/skills/hermes-skills-management/scripts/external_skill_adapter
 - `~/.hermes/skills/skill-router/SKILL.md`：领域→技能名路由表，MUST USE 铁律（说"做不到"前先查表/skills_list/hermes skills search）。
 - 高频组合走 bundle：`~/.hermes/skill-bundles/*.yaml`（deep-debug / ship-pr / scrape-web / fix-hermes），`/<bundle>` 一键载全套。
 
+## 插件（plugin）安装 ≠ 启用（marketplace / MCP 包）
+
+- `hermes plugins install <name>` 只把包放到 `~/.hermes/plugins/<name>`，状态常显示 `not enabled`；必须 `hermes plugins enable <name>` 才加载工具/hooks。装完看 `hermes plugins list` 的状态列，`not enabled` 就是没生效。
+- portable MCP 包（interfaze 这一类）无 key 时靠 `mcp_servers.<name>` 条目：`hermes config set mcp_servers.<name>.url <url>` + `hermes config set mcp_servers.<name>.trust untrusted`，再 enable；MCP 连接变更要 `hermes gateway restart` 才生效。
+- 网关重启会掉正在跑的会话/子 agent，重启前确认没有关键会话；重启后用 `/health` 验版本与平台别只看命令返回。
+- 装了但不该启的（需 key 且用户没给）就停在 not enabled，别为让工具出现而塞假 key。
+
 ## 技能升级 SOP（2026-08-25 实战定稿）
 
 ```bash

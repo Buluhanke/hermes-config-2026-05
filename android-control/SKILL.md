@@ -706,16 +706,21 @@ $ADB shell "su 0 sync"
 
 华为平板微信小程序「89建设」里「专项练习」自动答题的完整配方（屏幕 OCR + 点击，`scripts/pad_quiz.py` = v3.1 Fast，实测 4.0–4.6s/题）、登录/空白页/选项字母漏识别、「提交」被题干误命中、选项点完必须等 0.30s 再提交、已答对的题别重答、v2→v3 提速（`~/bin_ocr_bbox` 0.35s/张 + 常驻 adb shell + 盲点固定 toggle (1463,239)）、以及无障碍读屏实测（dump 能读到但小程序卡「加载中…」→ 不可用，测完要回滚）见 `references/pad-quiz-miniprogram.md`。**全真模拟考试（无「显示答案」）** 有两条判题路线：`~/.hermes/scripts/pad_exam.py`（外调 LLM 判题/看图）或**知识模式**——我按题干/选项直接作答，`scripts/pad_know.py` 只负责按 OCR 文本定位选项、点选、点「下一题」并回读新页（不复用坐标）。知识模式不依赖 API、也不吃推理模型空 content，但**没有每题对错反馈**，只能交卷看分；案例题里要图/计算且页面给不出依据的小问才停。铁律：无答案页不要先问用户要不要继续，直接按知识点答。**案例分析题（4 小问、分多屏/长页，需滚屏 + 规范原文核对；下一题不拦截未答小问——点前先核对 1–4 是否都答过）**
 
-### 全真模拟自动答题 v2（`pad_exam2.py`，2026-12-19 实测）
+### 全真模拟自动答题 v2（`pad_exam2.py`，2026-12-19 固化 + 自测 11/11）
 
-v1（`pad_exam.py`）的四个死穴与 v2 修复：
+v1（`pad_exam.py`）的死穴与 v2 修复：
 - **结束误判**：靠"找不到下一题"判断卷尾，页面加载慢会误判。v2 点下一题后用题号 `N/74` 是否变化验证，变化不了重试 3 次，真撞再停。
-- **OCR 漏选项**：渲染未完成或 `~/bin_ocr_bbox_auto` 只抓到 C 那行，会导致 anchors 为空。v2 `stable_ocr` 连续 3 张取字数最多，`ocr_best` 同时跑 auto 与旧版取字数多的那份。
+- **OCR 漏选项**：渲染未完成，或 `~/bin_ocr_bbox_auto` 只抓到 C 那行 → `stable_ocr` 连续 3 张取字数最多，`ocr_best` 同时跑 auto 与旧版取字数多的那份。
 - **解析失败**：`try_parse` = 原图 → 增强图 → 兜底（A-E 行位置补锚点，缺中间项用相邻中点；题干取题号行起），3 轮重试。
-- **案例大题**：v1 把小题 3 当独立题、乱点 ABA。v2 整页识别 `1.-4.` 小题块，逐个答完再点下一题。
-- **图片选项题**：DeepSeek 视觉返空时兜底 Gemini 3.1-flash-lite（GEMINI_API_KEY；本机 SSL 被拦需 `_create_unverified_context`）。
+- **案例大题**：v1 把小题 3 当独立题、乱点 ABA。v2 整页识别 `1.-4.` 小题块，逐个答完再点下一题；长页**向上手势滚**（`swipe 800 2100 800 600`，方向写反会死循环在前 2 题）。
+- **图片选项题**：DeepSeek 视觉返空时兜底 Gemini 3.1-flash-lite（GEMINI_API_KEY；本机 SSL 被拦需 `_create_unverified_context`）。实测用 Q40 图证两张截图跑 `ask_llm_img` → 返回 `C`。
 - **防重置/防空转**：题号回退（>5 后变小）即中止；连续读不到题号 3 次中止。
-- 视觉路由：`auxiliary.vision` 现 `provider: gemini, model: gemini-3.1-flash-lite`（此前 model='' 落到无额度的 gemini-3.6-flash，vision_analyze 直接 404）。
+
+回归自测（不触碰平板，用存档截图）：`python3 ~/.hermes/scripts/test_pad_exam2.py` → **11/11 PASS**
+覆盖：双 OCR 择优、兜底补 C 且在 B/D 之间、`parse_subs` 合成 4 小题→4 块、qnum 解析、Q1 题干无页头噪音、滚动方向 2 处、防空转阈值。
+未覆盖（需重开考试才做得到）：设备上 72-74 案例的完整端到端；解析器层面已单测通过。
+
+视觉路由：`auxiliary.vision` 现 `provider: gemini, model: gemini-3.1-flash-lite`（此前 model='' 落到无额度的 gemini-3.6-flash，vision_analyze 直接 404）。
 
 ## 交管12123 学法减分
 

@@ -224,3 +224,4 @@ No extra dependencies needed — pymupdf covers split, merge, search, and text e
 - python.org 系统 python3 缺 framework 证书，urllib 会 `CERTIFICATE_VERIFY_FAILED` 而 curl 正常 → 脚本必须用 `/etc/ssl/cert.pem` 建 SSL context（或设 `SSL_CERT_FILE`），别关证书校验。
 - `E550: Invalid free API key` = 凭据无效/未激活/复制错，不是网络；先用 `apikey=helloworld` 测端点，再判断是凭据还是网络。
 - 免费额度绑定 IP：换网络/代理后额度与凭据都要重测。
+- 同名环境变量会遮蔽配置文件里的密钥：旧值或截断值存在时，改配置文件无效、仍报凭据无效。排查先 `env` 看同名变量长度（截断值明显更短），脚本应优先读配置文件、环境变量仅兜底；不要用 `export` 临时覆盖后以为改了配置。
