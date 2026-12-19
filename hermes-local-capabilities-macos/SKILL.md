@@ -86,6 +86,12 @@ A self-check like the one in this session covers: model/provider, toolsets enabl
 
   **坑**：paused 状态的 job 无法直接 run，必须先 resume。
 
+- **uv tool 装的 CLI 缺运行时依赖，别全局 pip。** `uv tool install` 把包装进隔离 env（`~/.local/share/uv/tools/<name>/bin/python`），系统 pip 装上去进程用不到，还会掩盖真正的缺口。缺模块时 `uv pip install --python <该 python> <pkg>`，然后跑 `<tool> --help` 或一个真小任务确认；还报同错就检查是不是装到了另一个 env。
+- **Python 版本约束用 uv 指定，不用系统解释器。** 包可能拒绝 3.14（如要求 <3.13）；`uv tool install --python 3.12 <pkg>` 或 `uv venv --python 3.12`，别硬装到系统 Python 引发依赖爆炸。
+
+- **uv tool 装的 CLI 缺运行时依赖，别全局 pip。** `uv tool install` 把包装进隔离 env（`~/.local/share/uv/tools/<name>/bin/python`），系统 pip 装上去进程用不到，还会掩盖真正的缺口。缺模块时 `uv pip install --python <该 python> <pkg>`，然后跑 `<tool> --help` 或一个真小任务确认；还报同错就检查是不是装到了另一个 env。
+- **Python 版本约束用 uv 指定，不用系统解释器。** 包可能拒绝 3.14（如要求 <3.13）；`uv tool install --python 3.12 <pkg>` 或 `uv venv --python 3.12`，别硬装到系统 Python 引发依赖爆炸。
+
 ### Gateway autostart: one owner, and prove it
 
 - **One supervisor owner per always-on service.** A LaunchAgent (login session), a LaunchDaemon keeper, and an ad-hoc `hermes` run can all spawn the same gateway. Two supervisors kill and restart each other; launchd throttles a job that exits in seconds ("Service only ran for Ns. Pushing respawn out"), so the gap lasts minutes. Before adding a keeper, list every job referencing the label (`launchctl print | grep`), pick one owner, archive the rest.

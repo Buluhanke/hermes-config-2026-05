@@ -3065,6 +3065,22 @@
     "use_count": 3,
     "view_count": 3
   },
+  "github-tool-eval": {
+    "archived_at": null,
+    "created_at": "2026-12-19T00:14:49.591141+00:00",
+    "created_by": "agent",
+    "first_seen_at": null,
+    "last_patched_at": "2026-12-19T00:15:02.522034+00:00",
+    "last_reused_patch_generation": 2,
+    "last_used_at": "2026-12-19T00:15:10.032620+00:00",
+    "last_viewed_at": "2026-12-19T00:15:10.028612+00:00",
+    "patch_count": 2,
+    "patch_generation": 2,
+    "pinned": false,
+    "state": "active",
+    "use_count": 2,
+    "view_count": 2
+  },
   "google-workspace": {
     "archived_at": null,
     "created_at": "2026-07-24T09:59:51.462494+00:00",
@@ -3291,16 +3307,16 @@
     "archived_at": null,
     "created_at": "2026-07-23T03:07:34.581415+00:00",
     "created_by": null,
-    "last_patched_at": "2026-12-18T11:47:16.193447+00:00",
-    "last_reused_patch_generation": 29,
-    "last_used_at": "2026-12-18T11:46:30.656713+00:00",
-    "last_viewed_at": "2026-12-18T11:46:30.652952+00:00",
-    "patch_count": 34,
-    "patch_generation": 30,
+    "last_patched_at": "2026-12-19T00:14:49.888863+00:00",
+    "last_reused_patch_generation": 30,
+    "last_used_at": "2026-12-19T00:13:22.581826+00:00",
+    "last_viewed_at": "2026-12-19T00:13:22.576616+00:00",
+    "patch_count": 36,
+    "patch_generation": 32,
     "pinned": false,
     "state": "active",
-    "use_count": 24,
-    "view_count": 24
+    "use_count": 25,
+    "view_count": 25
   },
   "hermes-macos-dependency-repair": {
     "archived_at": null,
@@ -4433,6 +4449,22 @@
     "use_count": 0,
     "view_count": 0
   },
+  "pdf2zh": {
+    "archived_at": null,
+    "created_at": "2026-12-19T00:13:22.575012+00:00",
+    "created_by": null,
+    "first_seen_at": null,
+    "last_patched_at": "2026-12-19T00:14:10.084337+00:00",
+    "last_reused_patch_generation": 0,
+    "last_used_at": "2026-12-19T00:13:22.579960+00:00",
+    "last_viewed_at": "2026-12-19T00:13:22.575016+00:00",
+    "patch_count": 5,
+    "patch_generation": 5,
+    "pinned": false,
+    "state": "active",
+    "use_count": 1,
+    "view_count": 1
+  },
   "penpot": {
     "archived_at": "2026-10-17T09:10:37.166390+00:00",
     "created_at": "2026-07-19T02:26:07.751943+00:00",
@@ -5122,6 +5154,22 @@
     "state": "stale",
     "use_count": 2,
     "view_count": 2
+  },
+  "videocaptioner": {
+    "archived_at": null,
+    "created_at": "2026-12-19T00:13:22.573063+00:00",
+    "created_by": null,
+    "first_seen_at": null,
+    "last_patched_at": "2026-12-19T00:14:10.922692+00:00",
+    "last_reused_patch_generation": 0,
+    "last_used_at": "2026-12-19T00:13:22.578210+00:00",
+    "last_viewed_at": "2026-12-19T00:13:22.573071+00:00",
+    "patch_count": 2,
+    "patch_generation": 2,
+    "pinned": false,
+    "state": "active",
+    "use_count": 1,
+    "view_count": 1
   },
   "web-content-access": {
     "archived_at": "2026-10-17T09:10:37.555784+00:00",
