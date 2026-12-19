@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.16
+version: 1.1.17
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -239,7 +239,11 @@ fact_store add:
 17. 发布信号读取（2026-12-17 实测）：v1.0.5 (2026-12-16, e84079c39520, 358 PR since v1.0.4) 与 v1.0.6 (2026-12-16 23:03, bfc3c81caa28, 246 commits since v1.0.5) 都是 patch，没有 curated 说明——v1.1.0 才会发布 v1.0.0 以来的完整说明。判据：patch 只为修具体 bug/桌面构建升级而升，不为功能；v1.1.0 发布前若见存储层/持久化重构仍按第 7 条暂缓。v1.0.6 内容：Cloud 移动推送配对后网关重连、桌面崩溃恢复提示、聊天超大请求防会话重置、终端超时信息可读。两点操作注意：(a) `git log origin/main` 可能停在旧 commit（实测 4da9081ca7/2026-12-08），判版本用 tag/commit/`hermes --version`，不要用 origin/main。(b) 更新进行中会持锁，`hermes` 子命令会阻塞（实测 60s 超时），更新跑完前别并发调用 hermes CLI。
 18. 版本判据与 cron 自身失败（2026-12-18 实测）：stable v1.0.7 (364f6582025d) 已是最新——`hermes --version`=1.0.7、网关 `/health`=1.0.7、`update --check`=Up to date，无需升级（148 PR / 398 commit / 925 文件，patch 无 curated 说明，完整说明随 v1.1.0）。判版本只认 `hermes --version`、`/health`、tag commit；`git log origin/main` 可能滞后（12-17 实测 4da9081ca7），不要拿它当依据。cron 自身报「故障转移链中的每个提供方都持续失败并转移，已停止，不再无限重试」= 模型侧故障（提供商限流/429/余额/目录下线），不是 Hermes 配置缺陷；且与零绑定铁律冲突：不自动加 fallback/pin，报告后等下一轮。同一 job 连续两轮如此，先 `hermes models list` 确认 `model.default` 仍在目录，再看 `hermes cron list` 该 job 是否被标记 429/404（按第 4 条处理）。
 
+19. cron 失败要分「模型侧」与「预检 blocked_config」两种，别一律当模型问题：官方文档（cron 页 / cron-internals）说预检在调度时就校验——pinned job 的 provider key 缺失、附加 skill 缺必需 env/命令/凭据、MCP server 只要从未连上（transient 断连不阻塞，会记一次跳过）——任何一条过 → last_status=blocked_config、只发一次提醒、**不调用 LLM、不花 token**。判据：`hermes cron list` 看到 blocked_config 且 job 有附加 skill/mcp 名单时，先看那个 skill 的 env/凭据与 MCP 连通性，不要立刻怀疑模型；`hermes config set cron.preflight false` 能关闭预检（会把配置缺陷拖到真正跑时）。另一条实操：no_agent 脚本 job 空 stdout = 静默 tick（不发通知）、非零 exit/超时 = 报错告警；脚本必须落在 `$HERMES_HOME/scripts/`，且子进程环境不继承 provider key（需凭据的采集任务要显式注入）。2026-12-19 文档核验（github NousResearch/hermes-agent apps/docs/.../features/cron.md、cron-internals.md）。
+
 ## 版本历史
+
+- v1.1.17 (2026-12-19): 本机 stable v1.0.7 仍最新（canary.20261219T064340Z-v1.0.7 @62d8d85 已发布，属 canary 不升级）；skills check 3 项 update_available 仍跳过不 --force。新增第 19 条：cron 失败分模型侧与预检 blocked_config（预检命中则无 LLM 调用/不花 token，MCP transient 断连不阻塞但只记一次），no_agent 脚本 job 空 stdout 静默/非零 exit 告警、脚本在 $HERMES_HOME/scripts 且不继承 provider key。
 
 - v1.1.16 (2026-12-18): 本机 CLI/网关均为 stable v1.0.7 (364f6582025d)、`/health`=1.0.7、`update --check`=Up to date，无需升级；v1.0.7 为 148 PR 打包（桌面/CLI/Docker/云、聊天更快、ghost text 建议、Inkling 2 Mini 本地运行时、插件凭据调 Portal），无 curated 说明，完整说明随 v1.1.0。skills check 3 项 update_available (1password/memento-flashcards/keras) 仍跳过不 --force。新增第 18 条：cron 报「故障转移链全部提供方失败」是模型侧故障，零绑定下不自动兜底的处理方式与排查顺序。
 
