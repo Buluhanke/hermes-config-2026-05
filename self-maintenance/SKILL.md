@@ -311,3 +311,9 @@ Hermes v0.12.0 官方 Curator 已支持后台自主 skill 维护，可接管周�
 开机网关自启的当前唯一可信做法在「RunAtLoad 不可靠 → 必须加独立 LaunchDaemon 保活」一节：系统级 bootkeepalive LaunchDaemon + 免密登录 + 来电自启 + 禁桌面 App 自启，且必须以无人触碰的断电重启实测为唯一验收标准。
 
 历史注记（勿再照做）：早先的 `gateway-watchdog.sh`（崩溃计数 3 次后停）与 `launchctl load -w ~/Library/LaunchAgents/ai.hermes.gateway.plist` 只覆盖登录后场景，无法解决断电重启后 LaunchAgent 未加载进 gui domain 的问题；`launchctl unload`/`kickstart -k` 会从网关内部把它自己杀掉。旧脚本与 plist 保留作参考，不要当作自启方案。
+
+## 2026-12-19 补：模型流 stale + compaction 边界（长任务"很久才出结果"的两个硬原因）
+
+- **模型流 stale**：Nous 免费模型 `upstage/solar-mini-4-5:free` 曾在 19:54:25 / 20:04:29 各报 `Stream stale for 300s (threshold 300s) — no chunks received`，整段 5 分钟无 token，网关关 socket；表现是回复卡 5 分钟后才继续，或被返回 "Your request was not processed"。查 `grep 'Stream stale' ~/.hermes/logs/agent.log`，重发即可，别以为是任务本身变慢。
+- **compaction 边界**：会话 171 轮（window 4-175）触发两次 compaction（20:00:02 完成 24s、20:04:00 `splice hit`），压缩边界会丢当前上下文与在飞请求，下一条回复直接被拒。长会话先看轮数/window，接近上限就分段或新会话；压缩后若回复被拒，重发一次。
+- 两者叠加可让单次任务白等约 10 分钟。排障顺序：先 `agent.log` 找 stale/compaction，再看 gateway draining，不要先改 reasoning effort。
