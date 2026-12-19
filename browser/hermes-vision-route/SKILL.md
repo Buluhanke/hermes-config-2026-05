@@ -10,9 +10,9 @@ triggers:
 # Hermes 视觉路由最优方案
 
 ## 铁律
-1. 主模型支持 vision 时必须走原生像素：`agent.image_input_mode: auto` 且 `auxiliary.vision` 不是显式后端（provider=auto 且 model/base_url 为空）。
-2. `auxiliary.vision.model` 哪怕只写模型名也算显式覆盖 → 强制 `route: text`，把图交给描述模型；若该模型 403/欠费，看图直接失效。
-3. 主模型不换、不绑定模型；只修 aux 备用链，遵守用户「给什么模型就用什么模型」。
+1. 主模型支持 vision 且能稳定拿到可用额度时走原生像素：`agent.image_input_mode: auto`，且 `auxiliary.vision` 不显式（provider=auto、model 空）。
+2. 但留空 + auto 时，路由可能挑到主提供商的付费视觉模型：欠费就 404，看图直接失效。显式指向一个**支持 vision**的可用多模态模型（本机实测 gemini-3.1-flash-lite，可配 fallback 2.5-flash）才稳定；只有指向纯文本模型才会走描述/文本路径。设模型名本身不等于走文本路由，别以旧规则清空。
+3. 主模型不换、不绑定；只配图像专用路由与 fallback，遵守「给什么模型就用什么模型」。
 4. 修复后必须实测：`scripts/verify_vision_route.py` 输出 `route: native`，再用 `vision_analyze` 读含 19px 小字的图并逐字核对。
 
 ## 2026-11 全网结论（数据带日期）
@@ -59,11 +59,12 @@ python3 ~/.hermes/skills/hermes-vision-route/scripts/ocr_crosscheck.py <图片> 
 
 ## 修复命令
 ```bash
-hermes config set auxiliary.vision.model ""
+hermes config set auxiliary.vision.provider gemini
+hermes config set auxiliary.vision.model gemini-3.1-flash-lite
 hermes config set auxiliary.vision.fallback_chain '["provider: gemini, model: gemini-3.1-flash-lite", "provider: gemini, model: gemini-2.5-flash", "provider: openrouter, model: nvidia/nemotron-3.5-super-vl:free"]'
 HERMES_DISABLE_LAZY_INSTALLS=1 ~/.hermes/hermes-agent/.venv/bin/python ~/.hermes/skills/hermes-vision-route/scripts/verify_vision_route.py
 ```
-网关内不能 HUP 自己（守卫拦截）；让用户在外部终端跑 `hermes gateway restart`。
+看图报 404 insufficient credits 时先 `hermes config get auxiliary.vision`：model 为空或指向付费主提供商就是路由问题，显式设可用多模态模型即可；不是图片坏了。网关内不能 HUP/restart 自己（守卫拦截），到外部终端跑 `hermes gateway restart`。
 
 ## 验证脚本
 见 `scripts/verify_vision_route.py`；输出 `route: native` 才算修好。再用含小字测试图（¥/×/校验码/19px 字）走 `vision_analyze` 逐字核对。

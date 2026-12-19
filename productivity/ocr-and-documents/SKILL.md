@@ -208,7 +208,7 @@ No extra dependencies needed — pymupdf covers split, merge, search, and text e
 - `~/bin_ocr_bbox_auto bench_clean.png` → 7 个 bbox（题干 + A/B/C/D 拆成 4 个独立选项），文本与 v1 一致；v1 把 `B. 14MPa C. 18MPa D. 20MPa` 合并成 1 行，auto 拆开后逐个点按更方便。
 - `bench_noisy.png` → auto 8 项（多出孤立 `D.20MPa`），v1 7 项；auto 的 `B， 锚固...` 误出中文逗号，解析时只认 ASCII 逗号/空格。
 - `vision_ocr.py --auto-scale` 输出与 `bin_ocr_bbox_auto` 同一 7 项，入口等价。
-- 仍未测真实平板考试页；拿到真题页再做 old vs auto 对比。
+- 真实平板考试截图已由 VLM 读出题干/选项/UI；OCR 引擎 old vs auto 仍未在真页对比。
 
 深度命令、分块阈值和基准见 `references/vision-ocr-v2.md`。
 

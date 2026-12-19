@@ -88,6 +88,14 @@ videocaptioner synthesize in.mp4 -s out.srt -o burned.mp4
 - OCR：top3 常只返回 1 个候选；纠错会改 A/R/0/O；auto 2x 只在 1x 置信 < 0.5 时开；2x2 不默认（干净页会拆行）
 - 别为了"更好"换 OCR 引擎：系统 Vision 是底子，v2 只是它加预处理/多候选/去重
 
+## 视觉：看见 / 看清 / 看懂
+
+- 配置（只用于图像，不改主模型）：`auxiliary.vision` = gemini / gemini-3.1-flash-lite，fallback 2.5-flash。实测平板考试截图可读出题干、选项与 UI（剩余时间 01:39:33、3/74、上/下一题）。
+- 看见：发原图/原分辨率（PDF 渲染 150–200dpi，别发缩小图）；APP/安卓优先 `uiautomator dump` 取文本+坐标；浏览器用 CDP 截图。
+- 看清：小字/低对比先裁剪+2x/增强对比；Vision OCR 与百度并行取更准；模型读错细字时以 OCR/UI 树为准。
+- 看懂：VLM 负责语义/图表/布局/判断，OCR 只给文本与坐标；不确定标 `[不清]`，不编；关键结论交叉验证。
+- 坑：图像路由若指付费模型会 404（余额）；NVIDIA free VL 偶发 503；别用 text 描述器绕过原生视觉。
+
 ## 相关技能
 
 `ocr-and-documents`（OCR 深度与基线）、`pdf2zh`（安装/pin/MCP）、`videocaptioner`（命令/免费付费/陷阱）、`hermes-vision-route`（视觉模型路由）。
