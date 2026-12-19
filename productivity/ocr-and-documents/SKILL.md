@@ -211,3 +211,16 @@ No extra dependencies needed — pymupdf covers split, merge, search, and text e
 - 仍未测真实平板考试页；拿到真题页再做 old vs auto 对比。
 
 深度命令、分块阈值和基准见 `references/vision-ocr-v2.md`。
+
+## 第三方 OCR API（OCR.space）
+
+用户需要把图片/PDF 文本交给第三方云 OCR 时用（免费 500 请求/天/IP）：
+
+- 脚本：`python3 ~/.hermes/scripts/ocrspace_ocr.py <image|pdf> [--engine 2|3] [--language auto] [--scale]`，输出 ParsedText；`--json` 给退出码/分页数/耗时。
+- 请求：POST `https://api.ocr.space/parse/image` multipart；`OCREngine` 2 默认、3 再试更准；`language=auto` 处理混语言/竖排；`scale=true` 改善低分辨率扫描件。
+- 额度：免费 500 请求/天/IP，超额与凭据无效都会失败，先读 `OCRExitCode`/`ErrorMessage`。
+
+**陷阱**：
+- python.org 系统 python3 缺 framework 证书，urllib 会 `CERTIFICATE_VERIFY_FAILED` 而 curl 正常 → 脚本必须用 `/etc/ssl/cert.pem` 建 SSL context（或设 `SSL_CERT_FILE`），别关证书校验。
+- `E550: Invalid free API key` = 凭据无效/未激活/复制错，不是网络；先用 `apikey=helloworld` 测端点，再判断是凭据还是网络。
+- 免费额度绑定 IP：换网络/代理后额度与凭据都要重测。
