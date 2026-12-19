@@ -152,7 +152,9 @@ print(len(models)); print('\n'.join(models))
 
 探测与判读：
 
-- 用 Hermes 网关 `POST http://127.0.0.1:8642/v1/chat/completions`（Bearer `API_SERVER_KEY`），`max_tokens>=1024`、`temperature: 0`，`choices[0].message.content` 或 `reasoning_content` 任一非空即成功（reasoning 模型可能 content 为空）.
+- **别用 Hermes 网关 `127.0.0.1:8642` 做模型存在性探测**（实测 2026-12-19）：网关对目录里不存在的 model 会静默回退到**当前默认模型**并返回 200（请求 `anthropic/claude-opus-5:free` 也回 200，resp 的 model 是默认的 `upstage/solar-mini-4-5:free`）——全是假阳性。探测必须直连 `inference-api.nousresearch.com` + `resolve_nous_access_token()` + body `tags:["user=hermes-agent"]`，并校验响应 `model` 字段 == 请求 model.
+- 直连探测参数：`POST https://inference-api.nousresearch.com/v1/chat/completions`，`max_tokens>=1024`(至少 256 时 reasoning 模型也可能 ok，但 content 空要判 reasoning_content)、`temperature: 0`，`choices[0].message.content` 或 `reasoning_content` 任一非空即成功。SSL 用 `ssl.create_default_context(cafile=certifi.where())`.
+- 2026-12-19 全量探测结果（418 catalog id → 327 chat 模型）：`:free` 变体 302 个只有 `upstage/solar-mini-4-5:free` 200；无后缀付费 327 个全 `requires available credits`（余额 0）；free 期已结束 6 个（solar-pro4 / ling-3.1-flash / ornith-1.5-122b / beam-1.0-501b / step-3.7-flash / hy4-flash）；Portal 网页 HTML 也只有这一个 `:free`。脚本：`~/.hermes/cache/scratch/nous_probe_direct.py` + `nous_retry_net.py`.
 - 直连 `inference-api.nousresearch.com` 配 `NOUS_API_KEY` 打免费 slug 会返回 400 `missing user tag`（缺账户免费档标签）——凭据/请求标签问题，不是模型问题；给 body 补 `tags: ["user=<名字>"]` 即可（实测 `user=hermes-agent` 200），OAuth 走 Hermes 网关则不需要 tags。
 - 429 分两类看：`fair-share rate limit` + `retry_after`（数千秒）= 排队，等或换模型，不是坏模型；响应里 `alternates` 每次可能不同，常是**其他**免费 slug，可顺手测.
 - 别用 `hermes chat -q` 做单模型探测：429 会触发 600s 退避 ×3，进程静默 30 分钟看起来挂死；用 curl/urllib 直探并设短超时（20–30s）.
@@ -300,3 +302,4 @@ deepseek-flash（每百万 tokens）：输入缓存命中 0.04/0.02 元、输入
 - v2.8.0：新增 4h 节——多源免费池网关（aggregator）：锁不能包 HTTP、短超时与总预算、按源冷却与删除分离、工具调用独立门槛（纯文本 shim → 503）、用真客户端验而非只 curl、gateway 内守卫限制、零绑定下的单端点用法。
 - v2.9.0：新增 4h 补——守卫环境下的进程/端口管理（launchctl 拦截、重复实例、shim 复用住的旧 serve）、工具门槛的请求级重排（指定非工具模型不得绕过）、跨机复用（127.0.0.1 不共享、router 路径硬编码）与「自动更替」的授权取舍。
 - v2.9.1：新增 5b cron job 402 分诊（先看 job model/provider 与全局 fallback_providers，再验证；不把 402 当模型选择问题）。
+- v2.10.0（2026-12-19）：4c 加「网关探测假阳性」坑——8642 网关对不存在的 model 静默回退到默认模型返回 200，必须直连 inference-api + 校验响应 model；补 2026-12-19 全量探测结果。
