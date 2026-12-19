@@ -31,8 +31,21 @@ metadata:
 5. **必须去 admin 后台批准 subnet route**：https://login.tailscale.com/admin/machines → 找到节点 → 把宣告的路由点 Approve。没批准则路由不生效（AllowedIPs 里看不到该段）。
 6. 验证：`tailscale status --json` 里 Peer 的 AllowedIPs 出现对端 LAN 段 = 批准成功；`ping 对端LAN网关IP` 通；对端 LAN 下设备互 ping 通。
 
-## 判断路由是否已批准
-本机 `tailscale status --json` 看 Peer.AllowedIPs 是否含 `192.168.x.0/24`。只看到 `100.x/32` = 未批准或没宣告。
+## 判断路由是否已批准（分清两个字段）
+`tailscale status --json` 里每个 Peer 有两个容易混的字段：
+- `PrimaryRoutes` = 这一台**自己宣告**的段（可能还没批准）。
+- `AllowedIPs` = 我这台**可以通过它到达**的段（已批准且已接收）。
+判据：对端段在 `PrimaryRoutes` 但不在 `AllowedIPs` = 还没批准；两边都没有 = 对端没宣告或我没接受。只看 `100.x/32` 判断路由没意义，那是节点自身地址。
+
+## 诊断已有尾网（能通就别重装）
+按顺序查，越早越便宜；每步都用实测，不要凭状态字样下结论：
+
+1. **节点是否真的活**：`tailscale status` 里的 `offline, last seen ...` 只是最近没心跳，别直接当死机。用 `tailscale ping <100.x IP>` 测真实可达（Direct 或 via DERP 都算通）。注意 `tailscale ping` 只认 tailnet 地址（100.x/MagicDNS），直接给 LAN IP 经常超时——那不证明尾网坏。
+2. **路由有没有"活广告者"**：本机路由表里能看到 `192.168.x.0/…` 经 `utun*` 的条目（macOS 用 `netstat -rn`），**不等于路径通**。广告者一旦脱机，路由还停在表里但包被黑洞、ping 超时。所以每条要用的段都得对应一个 **Online** 的宣告节点；旧节点继续持有路由会一直误导你。
+3. **主机名会撞车**：同一个尾网常有多个同名节点（重装过/留了旧节点），`tailscale status` 只显示主机名。要确认"哪台是我的路由器"，用 **100.x IP 或节点 ID**，不要凭名字匹配——否则会把脱机的旧节点当成在线的。
+4. **设备开不开机，先在 LAN 上问**：目标是手机/摄像头/旧盒子时，先从同网段设备直接 ping 它的 LAN IP。不通就是掉电或断网，不是 Tailscale。把"设备关机"和"节点脱机"当两个原因分别查，别合并成一个。
+5. **先确认是哪个网段**：一家常同时有多个 LAN（例如本地 192.168.8.0/24 和上游 192.168.0.0/23），设备在哪个段就得走哪段的路由。先看本机实际接口与子网（`ifconfig`、`netstat -rn`），再对目标 IP 判断，不要假设"家里就是一个网段"。
+6. **按原因修**：节点在线 + 路由已批准 → 问题在设备/防火墙/网段重叠；在线但段不在 `AllowedIPs` → 去 admin 后台批准；广告者脱机 → 先让广告者在线（重装/重启它的 Tailscale），别在接收端折腾路由。
 
 ## 坑
 - admin 后台需要对应账号的 Google/Microsoft 登录态；agent 借用的常驻 Chrome profile 往往只有无效 cookie，账号选择页要重新输密码 → 这一步交用户在自己浏览器点，不要猜凭据。
