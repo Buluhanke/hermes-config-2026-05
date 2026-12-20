@@ -12,6 +12,8 @@ triggers:
 pitfalls:
   - 查询结果为空不代表写入失败——Gateway 重启后新代码才生效，且是异步写入；llm_traces.db 表在 0 行时延迟分析改读 agent.log
   - 延迟分析不要只看单一调用 latency：一个任务 = 每回合十几次调用 × 每次重发全部上下文，单次输入 token 中位数才是根因
+  - ttfb 正常、总 latency 放大 5–10 倍（如首字 7s、总耗时 70s）= 流中途断连重试，不是模型/预填慢：改 prompt 没用，修复只能是重试，先看 `Stream drop`/`Broken pipe` 行
+  - 命中 100% prompt cache 也不等于首字快（免费节点常 5–7s 队列）：缓存只省预填，不省排队；别用『缓存命中』当延迟解释
   - 直改 ~/.hermes/config.yaml 被守卫拒，性能旋钮一律用 hermes config set 写并 hermes config get 回读
   - DB文件存在但表为空是正常状态（Gateway 重启前旧代码未写入）
   - npm/全局 node 包安装反复超时（网络原因）—— OmniRoute 等 npm 包安装时遇到 180s 超时是常态，换镜像或预编译 binary 解决

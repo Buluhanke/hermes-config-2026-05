@@ -45,6 +45,8 @@ system prompt 里用固定标记定位分段：`<available_skills>`、`MEMORY`�
 
 典型基线（每次调用都重发）：core 工具 schema ~90k 字符、skills 索引 ~26k（376 技能）、MEMORY.md 22k、USER.md 5.6k —— 合计 ~40k tokens，与 agent.log 的 `in=` 最小值对得上。
 
+实测一次构成（~51k token）：system 78.5k 字符、工具 92k 字符（38 个，tool_search 16.7k、fact_store 8.6k 两项就占 25k）、对话历史 41k 字符。工具 schema 是最大可控块，禁用用不上的整组工具集最便宜；算收益时用 dump 里「工具名 → 字符数」求和，不要拿 26k 当常数（按实际启用工具变）。
+
 ## 4. 压缩是否在干活
 
 `grep -i compress agent.log`：看 `context compression started: ... tokens=~N` 与 `done: messages=A->B`，以及 `Compression budget rearmed after provider-confirmed recovery: prompt=N < threshold=M`（M = 上下文窗口 × `compression.threshold`）。
@@ -74,6 +76,18 @@ print('kanban left:', [x for x in n if 'kanban' in x])
 
 `_select_tool_names(ets, disabled, quiet_mode)` 第三个参数是必填位置参数，少了会 `TypeError`。`_get_platform_tools` 里出现 `Unknown toolset: <mcp名>` 是正常的（MCP/插件工具要运行时注册）。
 
-## 6. 报告口径
+## 6. 慢是预填/队列，还是流中断重试？
+
+先比同一行首字与总耗时，不要只看 latency：
+
+```
+API call #3: in=51347 ... latency=70.4s cache=51200/51347 (100%)
+```
+
+- `ttfb ≈ latency`（如 7.2s/7.2s）→ 排队/预填慢，减 prompt 或等节点；
+- `ttfb 远小于 latency`（7.2s 首字、70s 总耗时，且 bytes 只有 2KB、chunks 几十）→ 流中途断连后整段重试，原因在 `agent.stream_diag: Stream drop ... Broken pipe` / `Streaming failed before delivery`。此时 70s 全部是浪费，重试是唯一手段；若频发，降低单次输出长度或等上游稳定，改 prompt 无效。
+- 判因后才动旋钮：排队型才值得削输入 token，断流型不要。
+
+## 7. 报告口径
 
 先给「实测数字表」（单次输入中位数 / 超 100k 占比 / 中位延迟 / 每回合调用次数 / 首字 p90），再给「已改了什么 + 回读确认」，最后给一条下一步验证动作。不要先讲机制。
