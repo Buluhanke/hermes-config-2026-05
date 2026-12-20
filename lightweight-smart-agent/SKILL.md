@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.17
+version: 1.1.18
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -241,7 +241,11 @@ fact_store add:
 
 19. cron 失败要分「模型侧」与「预检 blocked_config」两种，别一律当模型问题：官方文档（cron 页 / cron-internals）说预检在调度时就校验——pinned job 的 provider key 缺失、附加 skill 缺必需 env/命令/凭据、MCP server 只要从未连上（transient 断连不阻塞，会记一次跳过）——任何一条过 → last_status=blocked_config、只发一次提醒、**不调用 LLM、不花 token**。判据：`hermes cron list` 看到 blocked_config 且 job 有附加 skill/mcp 名单时，先看那个 skill 的 env/凭据与 MCP 连通性，不要立刻怀疑模型；`hermes config set cron.preflight false` 能关闭预检（会把配置缺陷拖到真正跑时）。另一条实操：no_agent 脚本 job 空 stdout = 静默 tick（不发通知）、非零 exit/超时 = 报错告警；脚本必须落在 `$HERMES_HOME/scripts/`，且子进程环境不继承 provider key（需凭据的采集任务要显式注入）。2026-12-19 文档核验（github NousResearch/hermes-agent apps/docs/.../features/cron.md、cron-internals.md）。
 
+20. 更新通道解析假失效的判据与处置（2026-12-20 实测）：`hermes update --check` 报「✗ Could not resolve the stable source channel: api.github.com did not answer within 10 seconds」时，**不要**认定「已是最新」——此时 `hermes --version` 仍会印「Update available — run 'hermes update'」，且 `curl -m 15 https://api.github.com/repos/NousResearch/hermes-agent/releases/latest` 返回 200（v1.0.8, published 2026-12-20T08:07:16Z）、`git ls-remote --tags origin` 能看到 v1.0.8（23d9d59566e3 → ^{} a6a705983d77）。结论：`--check` 内部有 10 秒硬超时，api.github.com 偶发慢/解析抖动会让它假失效；这是**通道解析失败**，不是「无新版」。处置：**不要跑 `hermes update` 硬顶**——更新中途失败会留 unfinished 源锁（见第 15 条），可能数日堵住后续更新；改用 curl API / `git ls-remote --tags` / release 页面三者交叉验证版本，把「已确认有新版但更新器不可用」写进报告，等通道恢复后再更新。2026-12-20 实测 v1.0.8 为 patch（416 PR since v1.0.7，commit a6a705983d77，2,058 non-merge commits / 2,159 files，2026-12-20T08:07:16Z 发布，patch 无 curated 说明、完整说明随 v1.1.0），但有 5 条 auto-waived 的 Linux Desktop E2E 失败（1/10, 3/10, 6/10, 9/10, 10/10，CI 未全绿、发布时豁免）——CLI/网关可用前提下可升，升级仍按第 13/14 条拆「CLI 已升 / 网关待重启」报告。可关注的新能力（无需立刻改）：调度任务可选 staggered start 时间、webhook 对单次 run 排队不同事件、shell hook 可唤醒闲置会话、CLI 流式/会话搜索/压缩会话恢复加速、跨 agent 共享项目、自定义 accent 预览。
+
 ## 版本历史
+
+- v1.1.18 (2026-12-20): 上游 stable v1.0.8 已发布（a6a705983d77，416 PR since v1.0.7，2,058 non-merge commits / 2,159 文件，2026-12-20T08:07:16Z 发布，patch 无 curated 说明、完整说明随 v1.1.0；5 条 auto-waived Linux Desktop E2E 失败：1/10, 3/10, 6/10, 9/10, 10/10）但本机仍 1.0.7：`hermes --version` 显示 Update available，`hermes update --check` 报「Could not resolve the stable source channel: api.github.com did not answer within 10 seconds」，而 curl API 返回 200 且 git ls-remote 确认 v1.0.8 tag——属 `--check` 内部 10 秒硬超时的通道解析假失效，非无网络。处置：不跑 `hermes update` 硬顶（失败可能留 unfinished 锁，见第 15 条），改用 curl/git ls-remote/release 页面证据 + 下一轮重验；新增第 20 条。skills check 3 项 update_available (1password/memento-flashcards/keras) 仍跳过不 --force（i-have-adhd 为 up_to_date）；网关 /health=1.0.7、零绑定链（fallback list 空 / fallback_providers []）干净。
 
 - v1.1.17 (2026-12-19): 本机 stable v1.0.7 仍最新（canary.20261219T064340Z-v1.0.7 @62d8d85 已发布，属 canary 不升级）；skills check 3 项 update_available 仍跳过不 --force。新增第 19 条：cron 失败分模型侧与预检 blocked_config（预检命中则无 LLM 调用/不花 token，MCP transient 断连不阻塞但只记一次），no_agent 脚本 job 空 stdout 静默/非零 exit 告警、脚本在 $HERMES_HOME/scripts 且不继承 provider key。
 
