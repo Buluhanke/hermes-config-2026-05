@@ -26,7 +26,7 @@ pitfalls:
 ## 核心文件
 
 - **写入模块**：`~/.hermes/hermes-agent/agent/llm_trace.py`（threading fire-and-forget，不阻塞主循环）
-- **查询脚本**：`~/.hermes/skills/hermes-observability/query.py`
+- **查询脚本：无**——`llm_traces.db` 通常 0 行（2026-12-20 实测 0），脚本拿不到数据；查询走下方 sqlite3 数行数 + `agent.log` 一行命令，详细口径见 `references/latency-self-audit.md`
 - **DB**：`~/.hermes/llm_traces.db`
 
 ## 数据库表结构
@@ -45,20 +45,19 @@ llm_traces (
 ## 查询命令
 
 ```bash
-# 近30天统计（总调用/tokens/成本/延迟/错误率）
-python3 ~/.hermes/skills/hermes-observability/query.py --stats --days 30
+# 先数行数：0 行就是“没数据”，不要假装有
+sqlite3 ~/.hermes/llm_traces.db "SELECT COUNT(*) FROM llm_traces;"
 
-# 每日趋势
-python3 ~/.hermes/skills/hermes-observability/query.py --daily --days 7
-
-# 按 Provider 分布
-python3 ~/.hermes/skills/hermes-observability/query.py --providers
-
-# 错误记录
-python3 ~/.hermes/skills/hermes-observability/query.py --errors --days 7
-
-# 指定日期
-python3 ~/.hermes/skills/hermes-observability/query.py --date 2026-07-08
+# 0 行时用 agent.log 算（每行 API call #N 含 in=/out=/latency=/cache=）
+python3 - <<'PY'
+import re, statistics
+lines = [l for l in open('/Users/aimac/.hermes/logs/agent.log', errors='ignore') if 'API call #' in l]
+ins, lat = [], []
+for l in lines:
+    m = re.search(r'in=(\d+) out=(\d+) total=\d+ latency=([\d.]+)s', l)
+    if m: ins.append(int(m.group(1))); lat.append(float(m.group(3)))
+print('calls', len(ins), 'median in', statistics.median(ins), 'median latency', statistics.median(lat))
+PY
 ```
 
 ## 延迟自查（「跑任务很久才出结果」）

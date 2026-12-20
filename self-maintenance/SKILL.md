@@ -60,6 +60,7 @@ pitfalls:
   - fact_store WAL 活跃但 facts 表为空（WAL/facts 分离 failure mode，2026-07-23）：`memory_store.db-wal` 文件持续增长但 `SELECT COUNT(*) FROM facts` 返回 0。根因：provider 写入遇到错误，SQLite 将内容放入 WAL 但未 commit 就到主文件。诊断：`PRAGMA wal_checkpoint(TRUNCATE)` 强制 checkpoint 后再查 count；查 `gateway.log` 有无 holographic 初始化失败日志；查 `.env` embedding key 是否配置正确。
   - memory tool ssh_access threat pattern 拦截 SSH 内容（2026-07-23）：记忆内容含 SSH 命令/主机信息时报 Blocked，workaround：SSH 结果先保存到文件再读取，不要直接写入记忆。
   - hermes cron jobs.json cron vs expr 格式陷阱（2026-07-23）：部分 cron job 用 schedule.cron 字段导致 next_run=null + state=error。morning-briefing 用 schedule.expr 则正常。修复：schedule.cron 改名为 schedule.expr，state 设为 scheduled。预防：hermes cron create 的 schedule 是位置参数，不是 --schedule 旗标
+  - 技能里引用的脚本/路径必须先 `ls` 校验再写进命令：2026-12-20 实测 `hermes-observability/SKILL.md` 指向 `query.py` 但该文件不存在（目录只有 SKILL.md + references/），跑即 FileNotFoundError；`llm_traces.db` 也是 0 行，查询脚本拿不到数据。写/改 skill 时每个命令引用的文件都要实测可跑，否则照抄别人命令会让用户第一次执行就炸
 ---
 
 # Self-Maintenance — Hermes 自我维护
@@ -317,3 +318,10 @@ Hermes v0.12.0 官方 Curator 已支持后台自主 skill 维护，可接管周�
 - **模型流 stale**：Nous 免费模型 `upstage/solar-mini-4-5:free` 曾在 19:54:25 / 20:04:29 各报 `Stream stale for 300s (threshold 300s) — no chunks received`，整段 5 分钟无 token，网关关 socket；表现是回复卡 5 分钟后才继续，或被返回 "Your request was not processed"。查 `grep 'Stream stale' ~/.hermes/logs/agent.log`，重发即可，别以为是任务本身变慢。
 - **compaction 边界**：会话 171 轮（window 4-175）触发两次 compaction（20:00:02 完成 24s、20:04:00 `splice hit`），压缩边界会丢当前上下文与在飞请求，下一条回复直接被拒。长会话先看轮数/window，接近上限就分段或新会话；压缩后若回复被拒，重发一次。
 - 两者叠加可让单次任务白等约 10 分钟。排障顺序：先 `agent.log` 找 stale/compaction，再看 gateway draining，不要先改 reasoning effort。
+
+## 2026-12-20 补：慢 ≠ 模型慢——先量每回合调用次数与 in=（上一轮 12-19 只抓了流断/压缩，这一轮是“慢”的日常形态）
+
+- **实测（12:09 自检，12:00-12:13）**：44 次 API 调用、19 条 API 错误（ReadError/APIConnectionError）、median in 59965 / median latency 6.75s / p90 39.4s / 7 调用 >20s；单次 51k token 例＝system 78.5k 字符 + 工具 92k 字符（38 工具，tool_search 16.7k + fact_store 8.6k 两项即 25k）+ 历史 41k 字符；12:10 73.2s、12:11 70.4s 都是流中途断连后整段重试（Broken pipe，上传已完成，上游/网络切断），20 分钟内 3 次 70 秒级卡住占调用约 15%。
+- **判因**：首字 7.2s 与总耗时 70s 差距大、bytes 只有 2KB → 断流重试，70s 全是浪费，重试是唯一手段，改 prompt 无效；只有“首字≈总耗时”（7.2s/7.2s）才是排队/预填，才值得削输入 token。
+- **已改**：`hermes config set agent.disabled_toolsets '["kanban"]'`（模型从不调用，14 个 kanban 工具 ~26k 字符 schema/请求消失），回读 `['kanban']`。**验证**看下条回复 in 51k→~40k、首字 7.2s→降；不降则瓶颈在上游免费节点队列，换模型由用户决定（不绑定任何模型），或接受 5-9s/调用。恢复 `agent.disabled_toolsets '[]'`。
+- 数据库类自检先数行数：`llm_traces.db` 2026-12-20 实测 0 行（表在但无写入），别把“0 行”当“没数据”——真实数据在 `~/.hermes/logs/agent.log` 的 `API call #N` / `Turn timing:` 行。
