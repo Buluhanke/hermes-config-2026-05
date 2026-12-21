@@ -345,3 +345,17 @@ l2: 自演化
 ### 复用约束（避免重复研究发现）
 - 11-24 已固化 Harnesses That Improve Themselves / Exo / ARC-AGI-3 / Multi-Task Self-Evolving Harnesses / SIM / GUARD；11-25 固化 2611.25534 / 2611.29807 / 2611.31117 / 2611.29513 / browser-use 1.0 / karpo-browser / WebMCP 现状；11-26 固化 Self-HPO / 失败轨迹高估 / CoEvoBench / Model Carving。
 - 本轮（12-10）**不重复**：Self-HPO、Autonomous RSI 类已有结论；新增仅 HarnessTax / Freehand / Waiting for Gödel / ReproBoundary / MolmoWeb2 / Nemotron 3.5 / Hermes v1.0.0 / Evo-Harness·RHO·ScholarEvolve·context folding·Organon·AIDE² 数字。
+
+### 2026-12-22 补充（fact_store 1722 / 1723 / 1724 / 1727 / 1728 / 1731 已落盘；1729/1730 因重复撤回）
+
+- **DuetHarness**（2612.30014）：policy↔harness 交替近似纳什，Qwen3.5-9B 三 benchmark 超 vanilla 与强基线，消融证明必须交替、同时优化不行。→ 启示：策略与 harness 联调时分两轮，验证交替带来的增益，不要一次开到底。
+- **ASSAY**（2612.17171）：候选编辑 = "在某执行状态插入 harness 会怎样"的假设；prefix tree 定位成功/失败分叉点 → 同状态配对反事实回放 → held-out 顺序检验；8 个单元全最优、平均 +5.6（3.1~10.4）、7/8 更省 rollout；Best-of-N 只投价不检验慢 6.1~22.3 分。提议不是收益来源，验证是。行动：skill/harness 改写一律配对重放，单 trace 选候选会系统性高估。
+- **RSI 输出成本**（2612.22689）：5 方法×5 benchmark，15 对中仅 3 对等质量下更省（AFlow HotpotQA 30,218→6,134 -79.7% 但 EM 53.90→54.80；GEPA-P τ²Bench 仅 -1.48% 且高方差）。"RSI 更省 token" 不能泛化，必须同质量对比。
+- **WEBXSKILL**（ACL 2026 / EMNLP Findings）：可执行技能 = 参数化动作过程 + 步骤级 NL 指引 + URL 图索引；grounded（全自动）vs guided（按步骤执行）两模式，GPT-5 偏 grounded、Qwen3.5-122B 偏 guided → 部署模式随模型规划/执行能力选。
+- **PANDO**（2605.24785）：VisualWebArena 910 题 58.3% SR / 115K token / 72.4% 缓存命中（SGV 54.0/275K/45.1，WALT 45.2/294K/38.6，人 88.7）；单 rollout 在线蒸馏、命中即缓存。行动：技能库命中率本身是成本杠杆，记录命中率，不只记录准确率。
+- **Hermes v1.0.8**（12-19/20，commit `a6a705983d77`，416 PR / 2,058 commits / 2,159 files / +121,288 −20,507）：cron 错峰、webhook 单 run 队列、shell hook 唤醒空会话、CLI 流更快；v1.1.0 才附带 v1.0.0 起全部精选笔记（目前只有 patch 摘要）。
+- **复用**：本轮不重复 12-10 的 Freehand / HarnessTax / Waiting for Gödel / ReproBoundary / MolmoWeb2 / Nemotron 3.5。
+- **From Tasks to Projects**（2612.21569，Li et al. NUS/HKBU）：代理接续自己产出的软件——ChainSWE 21 组合全"在自产代码上继续"解题数低于"在开发者合并修复上继续"，保留旧对话不一定弥合；提出以"义务记录"定义的保留功能/需求一致性度量。→ 接续跨会话任务时保留义务/契约记录或重跑验证，别只保留对话。
+- **Decision Certificates**（2612.31172）：每源 revision fence 界定观察窗口 + DP 算"优化性回复下最强可证界"；6,435 场景、预算 4 时额外分组请求少 26.8%/37.9%、零裁定差。→ 工具预算型决策用可停止性证明替代贪心查询。
+
+> **12-22 纠偏**：本轮 cron 主会话 fact_store add 可用（1731-1733 成功），"cron 只读"仅对部分 subagent/flush 子上下文成立；旧 11-23~12-10 标题里的"cron 只读故固化"是历史做法，今次按"先试 add、失败才落盘"。

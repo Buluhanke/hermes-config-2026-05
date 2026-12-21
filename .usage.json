@@ -3445,13 +3445,13 @@
     "created_by": null,
     "last_patched_at": "2026-11-29T19:01:45.906725+00:00",
     "last_reused_patch_generation": 3,
-    "last_used_at": "2026-12-20T19:00:26.601764+00:00",
+    "last_used_at": "2026-12-21T19:00:27.215781+00:00",
     "last_viewed_at": "2026-12-18T13:55:00.379964+00:00",
     "patch_count": 3,
     "patch_generation": 3,
     "pinned": false,
     "state": "active",
-    "use_count": 125,
+    "use_count": 126,
     "view_count": 14
   },
   "hermes-skills-management": {
@@ -4835,14 +4835,14 @@
     "created_by": null,
     "last_patched_at": "2026-11-26T00:35:12.184034+00:00",
     "last_reused_patch_generation": 9,
-    "last_used_at": "2026-12-09T19:02:19.275688+00:00",
-    "last_viewed_at": "2026-12-09T19:02:19.273540+00:00",
+    "last_used_at": "2026-12-21T19:03:17.461011+00:00",
+    "last_viewed_at": "2026-12-21T19:03:17.457131+00:00",
     "patch_count": 9,
     "patch_generation": 9,
     "pinned": false,
     "state": "active",
-    "use_count": 8,
-    "view_count": 8
+    "use_count": 9,
+    "view_count": 9
   },
   "self-learning-methodology": {
     "archived_at": null,
