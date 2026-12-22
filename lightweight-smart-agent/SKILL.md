@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.19
+version: 1.1.20
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -245,7 +245,11 @@ fact_store add:
 
 21. cron 不能完成网关重启，升级应交互执行（2026-12-21 实测）：`hermes update --channel stable` 会完成源码/CLI（v1.0.7→v1.0.8，commit a6a705983d77），但随后发 SIGUSR1 让网关优雅重启，drain 等本 cron 会话结束才放行（#100179）；cron 内 `hermes gateway restart` 被 guard 拒（"inside the gateway process"），update follow-up 报 `gateway_restart did not finish`。处置：**cron 里不要跑 `hermes update`**（会卡/留未完成状态），需要升级时交互执行一次：`hermes update --channel stable` → `hermes --version` 看 CLI → `hermes gateway restart` → `curl 127.0.0.1:8642/health` 复验新版。helper 脚本 `python3 ~/.hermes/scripts/update_status.py`（自包含、零 LLM）一步给出 local/gateway/upstream/default check/explicit check/zero-binding/plan，退出码 0=最新 / 2=有新版 / 1=异常；2026-12-21 实测：default check 偶发假失效（本轮两次均报 api.github.com 10s 超时）、`--channel stable` 可用、plan 显示 `Install: git (v1.0.7 @ 364f6582)`、zero-binding clean、verdict=update available v1.0.8。helper 对 upstream 拉取与 explicit check 都各重试 2-3 次（api.github.com 偶发慢）。 上游 stable v1.0.8 已发布（a6a705983d77，416 PR since v1.0.7，2,058 non-merge commits / 2,159 文件，2026-12-20T08:07:16Z 发布，patch 无 curated 说明、完整说明随 v1.1.0；5 条 auto-waived Linux Desktop E2E 失败：1/10, 3/10, 6/10, 9/10, 10/10）但本机仍 1.0.7：`hermes --version` 显示 Update available，`hermes update --check` 报「Could not resolve the stable source channel: api.github.com did not answer within 10 seconds」，而 curl API 返回 200 且 git ls-remote 确认 v1.0.8 tag——属 `--check` 内部 10 秒硬超时的通道解析假失效，非无网络。处置：不跑 `hermes update` 硬顶（失败可能留 unfinished 锁，见第 15 条），改用 curl/git ls-remote/release 页面证据 + 下一轮重验；新增第 20 条。skills check 3 项 update_available (1password/memento-flashcards/keras) 仍跳过不 --force（i-have-adhd 为 up_to_date）；网关 /health=1.0.7、零绑定链（fallback list 空 / fallback_providers []）干净。
 
+22. stale-provider abort（零模型调用即死）与本地单次重跑（2026-12-22 实测）：v1.0.7 的 cron 自动重跑只覆盖「零模型调用 + 瞬时网络/DNS」的 5/15/30 分钟梯，**不覆盖**「Provider has been unresponsive … for N consecutive stale attempts」——后者会让 agent-mode job 整个运行期白烧（实测 12-21 22:00:26 启动 → 22:40:30 该错结束，零调用完成，次日 22:00 才重试）。上游 PR #144493（stale abort 单次 +30~60min 延后重跑、+30min 抖动、不超出下次调度、每重复 5 次不累加）仍 **open**，`hermes config get cron.retry_stale_abort` = 键不存在。落地方式（轻量、可证）：自包含脚本 `~/.hermes/scripts/stale_abort_retry.py` + cron job `46920ed172b8`（`45 22 * * *`、no-agent、deliver local、Next 22:45）。判定只有 4 项同时满足：最新 execution status=failed、error 含该确切签名、finished_at 发生在**今天**、本日无 marker（`~/.hermes/state/evolution_stale_retried_YYYYMMDD`），命中则 `hermes cron run 6ebb03722723` 后写 marker，退出 0 并打一行 stdout；否则静默（no_agent 空 stdout 不通知）。刻意不做：不重跑非 stale 失败、不跨日重跑、最新仍 running 不动、单次重跑。测试：`STALE_RETRY_DB/STATE/LOG` 三个 env 指向副本可离线测 4 条分支（running→skip / failed-today→DRY RUN / 已打 marker→skip / completed→skip），`--dry-run` 只打印不触发；2026-12-22 实测 4 条全过，且 `hermes cron run 46920ed172b8` 实跑 22:16 成功（日志 line 3 skip: still running）。注意：`hermes cron add --script` 要求**相对名**（`stale_abort_retry.py`），绝对路径会被拒；no_agent 脚本 job 空 stdout = 静默 tick。若上游 #144493 合并（`cron.retry_stale_abort` 出现），此 job 应停用或改为观察，避免双重重跑。
+
 - v1.1.17 (2026-12-19): 本机 stable v1.0.7 仍最新（canary.20261219T064340Z-v1.0.7 @62d8d85 已发布，属 canary 不升级）；skills check 3 项 update_available 仍跳过不 --force。新增第 19 条：cron 失败分模型侧与预检 blocked_config（预检命中则无 LLM 调用/不花 token，MCP transient 断连不阻塞但只记一次），no_agent 脚本 job 空 stdout 静默/非零 exit 告警、脚本在 $HERMES_HOME/scripts 且不继承 provider key。
+
+- v1.1.20 (2026-12-22): 本机 stable v1.0.7 仍最新、网关 /health=1.0.7、零绑定链干净（fallback list 空 / fallback_providers []）；v1.0.8 仍未升（`--check` 通道假失效，按第 20 条等通道恢复或交互更新）。新增第 22 条：stale-provider abort 零模型调用即死时 v1.0.7 无自动重跑（PR #144493 仍 open）→ 脚本 `~/.hermes/scripts/stale_abort_retry.py` + 22:45 no-agent job 46920ed172b8 单次重跑，4 条分支离线实测过。skills check 3 项 update_available 仍跳过不 --force。
 
 - v1.1.16 (2026-12-18): 本机 CLI/网关均为 stable v1.0.7 (364f6582025d)、`/health`=1.0.7、`update --check`=Up to date，无需升级；v1.0.7 为 148 PR 打包（桌面/CLI/Docker/云、聊天更快、ghost text 建议、Inkling 2 Mini 本地运行时、插件凭据调 Portal），无 curated 说明，完整说明随 v1.1.0。skills check 3 项 update_available (1password/memento-flashcards/keras) 仍跳过不 --force。新增第 18 条：cron 报「故障转移链全部提供方失败」是模型侧故障，零绑定下不自动兜底的处理方式与排查顺序。
 
