@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.20
+version: 1.1.21
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -94,6 +94,18 @@ Step 4: 落实 + 构建活体技能
 Step 5: 记录 + 建立反馈闭环
   fact_store add 记录决策 → 后续跟踪效果
 ```
+
+## 晋升纪律（防止静默退化）
+
+技能进化不是「改了就算」——改坏的改法与改好的改法在同一批任务上都可能出现，**在工作集上选最优=必然过拟合**。官方 Nous 自进化工具 `NousResearch/hermes-agent-self-evolution`（DSPy + GEPA，非 Hermes 运行时能力，开 PR 提案，不自动生效）给的纪律照抄成硬规则：
+
+- **Champion / challenger**：当前信任的技能 = champion，任何提案 = challenger，**不得直接覆盖**。
+- **Holdout 晋升**：留 6 条从未见过的示例（champion 没看过）。challenger 只有在 holdout 上**显著胜出**才晋升；判据 = 配对置换检验 **p < 0.05**。不显著 = 不晋升（`not_improved`），失败/超预算评测 = 无结论（不得当作胜出）。
+- **受保护项**：对不容退的类别（安全/付费/交付硬约束）设 `--protect-category` + `--protect-pass-threshold` + `--protect-min-units`，任一受保护行由 pass→fail 即 **veto**，退避整体不应用（`protected_veto`，exit 3）。三个参数须同时给，没有默认值。
+- **代理指标不算**：仅关键词/重叠提升记 `proxy_gain`（exit 3），不是 `improved`；数字类任务尤其要防「加词提升重叠但破坏数值契约」。
+- **预算与体积护栏**：默认 SKILL.md ≤ 15,000 字符 + 增长 ≤ 20%；保留 ≥80% 跟踪命令/标志/路径/代码片段、≥一半正文、所有 warning 行（`Warning/Important/Caution/Incident/Never` 含编号项）。破了即丢弃，不靠人工事后发现。
+- **我们自己的轻量执行**：夜间不跑 DSPy/GEPA（重、烧模型调用、离线不可用）。但**任何技能/提示词修改都走同一晋升规则**——改前 commit（`~/.hermes/skills` 已是 git 仓库，自动备份提交即 provenance），改后用 6 条未见样本实测；不显著就回滚。不评测的修改 = 只接受纯文字/拼写/已确认的 API 漂移修正。
+- 技能本身无版本号（只有 name/description），所以 provenance 只能靠 git 历史：**改技能前 commit，改后 commit**，能回答「哪个版本产出那条输出」。
 
 ## 实时知识协同设计原则
 
@@ -269,3 +281,4 @@ fact_store add:
 - v1.1.8 (2026-12-08): 本机代码已拉到 stable v1.0.0 Olympus (2e0157dd9307, `hermes update --check` = Up to date v1.0.0; 今日 12-08 发布, since v0.23.0 ~22110 commits) 但网关进程仍跑 0.23.6 (`curl 127.0.0.1:8642/health` version 0.23.6, CLI 带 mixed sys.modules 警告) — 无人值守 cron 不在自身运行中重启网关, 待交互执行 `hermes gateway restart` 后复验 /health=1.0.0 并核 Feishu/QQBot/Weixin 等已移为插件、webhook 须 V2 签名等升级注意。零绑定巡检仍干净 (fallback 空、`fallback_providers: []`、无自动切换进程脚本、moa preset/top 均 `enabled: false`、jobs.json 全部 pinned/model=None); 技能层 grep 命中全为禁用/审计语境 (仅 .archive 旧教学, 非生效技能)。PR #160962 仍 open 更新停 2026-11-28。第 5 条: skills check 扩为 4 个 `update_available` (keras, i-have-adhd, rss-feeds, reddit-reading), 均跳过不 `--force`; yuanbao/honcho 仍 `unavailable`。
 - v1.1.10 (2026-12-10): 本机 stable v1.0.0 (2e0157dd9307) 仍最新、网关 `/health`=1.0.0、`hermes update --check`=Up to date；上游 canary 滚动到 canary.20261210T065530Z-v1.0.0（含 Memory generation setup / Skills last-good recovery 修复），属 canary 不升级。`model.default` 已由用户改为 `upstage/solar-mini-4-5:free`，03:00 每日自学与 07:30 主动学习不再 404（本轮 night-learning 03:10 ok、ai-patrol 09:00 ok 实测）。skills check 仅 keras 一个 `update_available`（非必需、跳过不 `--force`），yuanbao/honcho `unavailable`。技能层审计新增第 10 条（已失效 API 漂移）并首次执行：grep 命中 `humanization-engine` 第 32-36 行仍写 v0.23.0 已移除的 `browser_click() → _run_browser_command()` 且标「待完成」，已实修为 `browser_exec` + `cdp('Input.dispatchMouseEvent')` 逐点（先 `elementFromPoint`/`DOM.getBoxModel` 取坐标），2026-05-13 参照文件留作历史。`hermes-evolution` 迁移块为历史说明，保留。
 - v1.1.11 (2026-12-11): 本机 CLI 升级 v1.0.0→v1.0.2 (750c82d8c6) 完成（桌面端全平台构建、hermes import 修复、Nix 修正），网关进程仍 1.0.0 待重启；skills check 3 项 update_available (1password/memento-flashcards/keras) 均跳过不 --force。修复 memory_store.db 损坏（.recover→重建 FTS→替换，641 条、直连写 2 条到 643），但 mcp-server-memory 随旧网关未重启，fact_store 工具待网关重启后恢复；检查清单新增第 11 条记这条排障路径。
+- v1.1.21 (2026-12-23): 搜索发现官方 Nous 自进化工具 hermes-agent-self-evolution（DSPy+GEPA，holdout 配对置换 p<0.05 晋升、--protect-category 三参 veto、proxy_gain exit 3 不算改善、15k/20% 体积护栏）→ 写入晋升纪律节（改技能前 commit/改后 commit 做 provenance，技能无版本号）。12-23 状态：本机 v1.0.7、网关 /health=1.0.7、latest stable v1.0.8 (2026-12-20T08:07:16Z, a6a705983d77, 416 PR since v1.0.7, 5 条 auto-waived Desktop E2E) 已确认 via curl API；**未升**——cron 内 `hermes update` 网关重启被 SIGUSR1 排空延到本会话结束（#100179），本任务正在运行中，升级需交互执行；skills check 3 项 update_available (1password/memento-flashcards/keras) 仍跳过不 --force。PR #160962（MCP skills）仍 open，本机无 advertises skills extension 的 server，AgentPolyfill mcp-skills 装了无用武之地，均只跟踪不装。
