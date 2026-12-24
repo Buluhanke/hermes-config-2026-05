@@ -2824,14 +2824,14 @@
     "created_by": null,
     "last_patched_at": null,
     "last_reused_patch_generation": 0,
-    "last_used_at": "2026-11-29T13:06:09.049336+00:00",
-    "last_viewed_at": "2026-11-29T13:06:09.046441+00:00",
+    "last_used_at": "2026-12-24T04:00:42.209761+00:00",
+    "last_viewed_at": "2026-12-24T04:00:42.207423+00:00",
     "patch_count": 0,
     "patch_generation": 0,
     "pinned": false,
     "state": "stale",
-    "use_count": 1,
-    "view_count": 1
+    "use_count": 2,
+    "view_count": 2
   },
   "evidence-loop": {
     "archived_at": null,
