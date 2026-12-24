@@ -702,6 +702,18 @@ $ADB shell "su 0 sync"
 
 华为 EMUI 上：杂志锁屏墙面（未上滑）`screencap -p` 能正常截图并可读屏（含通知预览）；一旦 `input swipe` 上滑进入人脸/PIN 安全界面，`screencap` 退出码非 0、`exec-out screencap -p` 输出 0 字节——这是安全界面挡截图，反复重试、换 `-p`/`exec-out` 都拿不到内容。判据：`dumpsys power` 显示 `mWakefulness=Awake` 且 adb shell 通，但截图为空 → 设备在安全锁屏上。处理：停下截图重试，请用户本人完成人脸/PIN 解锁一次（PIN 只在会话内存、绝不猜、绝不落盘）；解锁且进入目标 App 后截图即恢复。收尾未解锁时用 `KEYCODE_SLEEP` 还原熄屏。
 
+### 26. 5555 端口在、能 ping、但 `adb devices` 仍是 unauthorized = 走 `adb pair` 配对，不是 USB 授权
+
+与 24 节的区别：24 里设备可能关机/不在同一 Wi-Fi（无 mDNS、ping 不通）。本情形 `adb devices` 显示 `192.168.8.204:5555 unauthorized`、`nc -z 192.168.8.204 5555` 成功、ping 0 丢包 → 设备在线、adbd 在监听，只是手机侧没信任本机 `adbkey`（常见于重启、换电脑、或删过 `~/.android/adbkey` 后没重配对）。无线 transport 不会弹 USB 授权框，必须走配对流程。
+
+修法（手机侧一次）：
+1. 解锁 MI8 → 设置 → 开发者选项 → 无线调试 →「配对设备与配对码」（Android 11+；MIUI 同名）→ 屏幕显示 6 位码 + 配对端口（如 `192.168.8.204:41234`）
+2. Mac：`adb pair 192.168.8.204:<pairport>` 输 6 位码 → 看到 "Successfully paired"
+3. `adb connect 192.168.8.204:5555` → `adb devices` 应为 `device`（非 unauthorized）
+4. 验证 `adb -s 192.168.8.204:5555 shell echo OK`
+
+坑：配对端口只在弹出时有效，关掉/过期会失效（关了重新开）；`adb pair` 成功后不要再 `adb kill-server` 再 connect（transport 会掉，重 `adb connect` 即可）；部分 MIUI 配对后 5555 监听重启，连 5555 失败就重 `adb connect`。若手机提示"已配对"仍 unauthorized：删 `~/.android/adbkey*` 后走 24 节 USB 授权一次，再无线 `adb connect`。
+
 ## 微信小程序答题（八大员岗前培训）
 
 华为平板微信小程序「89建设」里「专项练习」自动答题的完整配方（屏幕 OCR + 点击，`scripts/pad_quiz.py` = v3.1 Fast，实测 4.0–4.6s/题）、登录/空白页/选项字母漏识别、「提交」被题干误命中、选项点完必须等 0.30s 再提交、已答对的题别重答、v2→v3 提速（`~/bin_ocr_bbox` 0.35s/张 + 常驻 adb shell + 盲点固定 toggle (1463,239)）、以及无障碍读屏实测（dump 能读到但小程序卡「加载中…」→ 不可用，测完要回滚）见 `references/pad-quiz-miniprogram.md`。**全真模拟考试（无「显示答案」）** 有两条判题路线：`~/.hermes/scripts/pad_exam.py`（外调 LLM 判题/看图）或**知识模式**——我按题干/选项直接作答，`scripts/pad_know.py` 只负责按 OCR 文本定位选项、点选、点「下一题」并回读新页（不复用坐标）。知识模式不依赖 API、也不吃推理模型空 content，但**没有每题对错反馈**，只能交卷看分；案例题里要图/计算且页面给不出依据的小问才停。铁律：无答案页不要先问用户要不要继续，直接按知识点答。**案例分析题（4 小问、分多屏/长页，需滚屏 + 规范原文核对）：实测下一题会拦截未答小题——小题 4 没答时点「下一题」页号不变、根本换不到下一题，所以必须答满 1–4 再推进；分批答完还要确认没有新小题才点。**
