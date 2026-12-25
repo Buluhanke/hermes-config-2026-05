@@ -118,3 +118,9 @@ better-sqlite3 ABI mismatch (2026-07-10): dist/node_modules/ 版本太旧 → rm
 - 症状：cron job 无 model 字段→走 `model.default`；default 被下线（如 `stealth/tinsel-alpha` 从 Nous 摘牌）→ 任务 404 失败，`last_status=error` 用户看不到。
 - 根因：免费/短期模型上线下，cron 仍 pin 或默认指向它。
 - 修法：cron 别 pin 免费模型（跟随当前主模型）；default 失效只报「挂了 + 候选 slug」，等用户点，不要自己写新 default（零绑定铁律）；改后用 `hermes cron list` 看 last_status、`hermes -z "reply exactly: OK" --provider <p> -m <m>` 实测。
+
+**2026-12-26 新发现 — 桌面 app 更新走后台/`--yes` 路径会卡在 unfinished**：
+- 症状：`hermes update --yes`（后台/launchd/桌面自更新）报 `a source update is unfinished; run "hermes update" from a shell to finish it`，且 `Could not resolve the stable source channel: api.github.com did not answer within 10 seconds`，末尾 `No update was applied`；GUI 提示条继续刷 `6 attempts / unfinished`。
+- 根因：源更新未完成状态（`~/.hermes/installs/*/source-completion-pending` / `attempts=6`）要求交互 shell 收尾；api.github.com 间歇超时（07:3x 000 / 08:0x 200）让 10 秒超时失败，非源码损坏。桌面 build stamp 2026-09-10、sourceMode=false 说明桌面构建是旧的。
+- 修法：交互 shell 里直接跑 `hermes update`（不要后台 `--yes`）；先 `curl -m 8 -s -o /dev/null -w "%{http_code}" https://api.github.com/rate_limit` 探测，000 则等/退避；失败查 `git -C ~/.hermes/hermes-agent log -1` 与 `source-completion-*`，HEAD 滞后就补依赖（pnpm 12.15.0 + Node 26）后重建（见 stuck-gui-updater.md）。
+- 坑：GUI 提示 "6 attempts / unfinished" 不等于更新失败（12-15 已记），先看 HEAD / `/health` / build stamp 再判断。
