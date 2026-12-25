@@ -1,7 +1,7 @@
 ---
 name: github-repo-management
 description: "GitHub仓库 clone fork remote release管理。Use when 仓库日常运维操作"
-version: 1.1.0
+version: 1.2.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -81,6 +81,8 @@ git clone git@github.com:owner/repo-name.git
 gh repo clone owner/repo-name
 gh repo clone owner/repo-name -- --depth 1
 ```
+
+**Owner typos look like missing repos:** `git clone` fails with `Repository not found` whether the *repo* name is wrong or the *owner* handle is, so a one-character transposition in the owner is indistinguishable from a nonexistent repo — and the repo may exist under the corrected handle. Before retrying, resolve by name (`GET /search/repositories?q=<name>`) and compare `owner.login` and `name` against what you were given; use the resolved `full_name` for all subsequent calls.
 
 ## 2. Creating Repositories
 
@@ -403,6 +405,18 @@ curl -s -X POST \
   "https://uploads.github.com/repos/$OWNER/$REPO/releases/$RELEASE_ID/assets?name=binary-amd64" \
   --data-binary @./dist/binary-amd64
 ```
+
+### Verifying a downloaded release artifact
+
+A checksum asset on a release can exist and be **0 bytes** — an empty file that reads like a checksum and verifies nothing. So:
+
+1. `gh release view <tag> --json assets --jq '.assets[] | {name, size}'` — an asset with `size: 0` carries no checksum; do not treat its presence as verification.
+2. With no usable archive checksum, read the manifest inside the package and verify the inner files:
+   ```bash
+   unzip -p pkg.zip '*/SHA256SUMS.txt' > /tmp/SHA256SUMS.txt
+   (cd extracted && sha256sum -c /tmp/SHA256SUMS.txt)
+   ```
+3. Report what was actually checked — "archive hash unavailable, N/N inner files match SHA256SUMS.txt" — never "download verified" when only the inner files were checked.
 
 ## 9. GitHub Actions Workflows
 
