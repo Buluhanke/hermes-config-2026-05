@@ -3772,13 +3772,13 @@
     "first_seen_at": null,
     "last_patched_at": "2026-12-15T14:10:57.575280+00:00",
     "last_reused_patch_generation": 25,
-    "last_used_at": "2026-12-24T14:00:29.113305+00:00",
+    "last_used_at": "2026-12-25T14:00:29.811794+00:00",
     "last_viewed_at": "2026-11-25T14:05:36.026321+00:00",
     "patch_count": 25,
     "patch_generation": 25,
     "pinned": false,
     "state": "active",
-    "use_count": 75,
+    "use_count": 76,
     "view_count": 8
   },
   "llama-cpp": {
