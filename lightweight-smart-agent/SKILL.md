@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.21
+version: 1.1.22
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -282,3 +282,7 @@ fact_store add:
 - v1.1.10 (2026-12-10): 本机 stable v1.0.0 (2e0157dd9307) 仍最新、网关 `/health`=1.0.0、`hermes update --check`=Up to date；上游 canary 滚动到 canary.20261210T065530Z-v1.0.0（含 Memory generation setup / Skills last-good recovery 修复），属 canary 不升级。`model.default` 已由用户改为 `upstage/solar-mini-4-5:free`，03:00 每日自学与 07:30 主动学习不再 404（本轮 night-learning 03:10 ok、ai-patrol 09:00 ok 实测）。skills check 仅 keras 一个 `update_available`（非必需、跳过不 `--force`），yuanbao/honcho `unavailable`。技能层审计新增第 10 条（已失效 API 漂移）并首次执行：grep 命中 `humanization-engine` 第 32-36 行仍写 v0.23.0 已移除的 `browser_click() → _run_browser_command()` 且标「待完成」，已实修为 `browser_exec` + `cdp('Input.dispatchMouseEvent')` 逐点（先 `elementFromPoint`/`DOM.getBoxModel` 取坐标），2026-05-13 参照文件留作历史。`hermes-evolution` 迁移块为历史说明，保留。
 - v1.1.11 (2026-12-11): 本机 CLI 升级 v1.0.0→v1.0.2 (750c82d8c6) 完成（桌面端全平台构建、hermes import 修复、Nix 修正），网关进程仍 1.0.0 待重启；skills check 3 项 update_available (1password/memento-flashcards/keras) 均跳过不 --force。修复 memory_store.db 损坏（.recover→重建 FTS→替换，641 条、直连写 2 条到 643），但 mcp-server-memory 随旧网关未重启，fact_store 工具待网关重启后恢复；检查清单新增第 11 条记这条排障路径。
 - v1.1.21 (2026-12-23): 搜索发现官方 Nous 自进化工具 hermes-agent-self-evolution（DSPy+GEPA，holdout 配对置换 p<0.05 晋升、--protect-category 三参 veto、proxy_gain exit 3 不算改善、15k/20% 体积护栏）→ 写入晋升纪律节（改技能前 commit/改后 commit 做 provenance，技能无版本号）。12-23 状态：本机 v1.0.7、网关 /health=1.0.7、latest stable v1.0.8 (2026-12-20T08:07:16Z, a6a705983d77, 416 PR since v1.0.7, 5 条 auto-waived Desktop E2E) 已确认 via curl API；**未升**——cron 内 `hermes update` 网关重启被 SIGUSR1 排空延到本会话结束（#100179），本任务正在运行中，升级需交互执行；skills check 3 项 update_available (1password/memento-flashcards/keras) 仍跳过不 --force。PR #160962（MCP skills）仍 open，本机无 advertises skills extension 的 server，AgentPolyfill mcp-skills 装了无用武之地，均只跟踪不装。
+
+23. 网络波动下的版本/下载判据（2026-12-25 实测）：`api.github.com` 可能返回 000（TLS 连接重置），`api.exa.ai` SSL EOF 使 web_extract 失效，`codeload` 可能先报完整大小但 gzip 流截断、重试下载被挂起（240s 超时）。判据：`git ls-remote --tags https://github.com/NousResearch/hermes-agent.git` 仍可用、能确认 tag/commit——这是版本真值，不依赖 API；下载 tarball 后必须 `python3 -c "import gzip; gzip.open(f,'rb').read()"` 校验，截断重试 2 遍，2 遍仍失败即放弃（别反复刷）。`hermes update --check` 假失效不等于无新版（见第 20 条）。本轮 `hermes skills check` 因网络挂起 120s 超时，未刷新 update_available 清单，沿用上次结果并注明。
+
+- v1.1.22 (2026-12-25): 12-25 22:00 运行本机 v1.0.7 (364f6582025d) + 网关 /health=1.0.7 + model.default=upstage/solar-mini-4-5:free；上游 stable v1.1.1 (2026-12-24T20:49:16Z, 434000ac3d9fd14eb6ee118aba841528da4fc382) 已发布（git ls-remote 确认；v1.1.0=da0bc9ced4a3a70c3c2458c23bd4fa187012638a，canary.20261225T064627Z-v1.1.1=843ea3bb571bbba8ca7a26dc9f85ef9715f32516），**未升**——cron 不能重启网关（#100179），且 v1.1.1 改动性质当日无法取得（见第 23 条），不凭猜测上。2026-12-24 22:15 本轮因模型侧 `RuntimeError: Connection error` 截断（非配置/网关故障），次日 22:00 本轮成功；cron 失败先分模型侧与配置侧再定处置。skills check 因网络挂起未刷新清单，沿用 1password/memento-flashcards/keras 并注明。
