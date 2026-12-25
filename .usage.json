@@ -3461,13 +3461,13 @@
     "created_by": null,
     "last_patched_at": "2026-12-23T19:01:50.875035+00:00",
     "last_reused_patch_generation": 4,
-    "last_used_at": "2026-12-24T19:00:29.331122+00:00",
+    "last_used_at": "2026-12-25T19:00:30.020726+00:00",
     "last_viewed_at": "2026-12-18T13:55:00.379964+00:00",
     "patch_count": 4,
     "patch_generation": 4,
     "pinned": false,
     "state": "active",
-    "use_count": 129,
+    "use_count": 130,
     "view_count": 14
   },
   "hermes-skills-management": {
