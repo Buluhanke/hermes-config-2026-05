@@ -113,6 +113,21 @@ hermes skills list | grep -c '│'   # 应返回 176+
 hermes cron list                    # 确认 cron 上线
 ```
 
+### 版本核验与「要不要重启」
+
+被问「升级最新了吗 / 系统更新到最新了吗」时，三条证据一次拿，别只信 `hermes --version`：
+
+1. `bash ~/.hermes/skills/self-maintenance/scripts/hermes_version_check.sh` — 打印本地版本/HEAD/tag、相对 origin/main 的 commit 数、origin 最新 stable tag、`/health` 版本与 gateway PID。
+2. 判「最新稳定」看 **tag** 不是 commit 数：main 领先数百 commit 通常是未发布 canary（`git describe` 带 `-N` 且不对应稳定 tag），只有 origin 上更新的 **stable tag** 才是「最新」。看到「落后 N commit」不要自发升 canary。
+3. 运行中网关的真实版本以 `/health` 为准：`curl -s -m 4 http://127.0.0.1:8642/health` → `{"status":"ok","version":"X"}`。`hermes status` 的「update pulled new code but did not restart running gateways」常是陈旧警告，拿 /health 版本与本地 tag 比对就能否定。
+
+判重启必要性（三条全满足 = 不重启，重启只会断掉正在跑的回合）：
+- `/health` 版本 == 本地 stable tag 版本，且 HEAD 就是该 tag 提交（peeled 一致）
+- 进程启动时间晚于本地 HEAD 提交时间（`ps -o lstart=` vs `git log -1 --format=%cI`）
+- 工作区干净（`git status --short` 为空）
+
+`hermes update --check` 报 api.github.com 10s 超时**不等于**有更新或没更新：可能是网络抖动，改用 git fetch + tag 比对判。
+
 ## Skills 深度审计 SOP（2026-07-16 新增）
 
 每次 skill 大规模安装后必须执行，防止伞包嵌套导致 Hermes 索引不到：
