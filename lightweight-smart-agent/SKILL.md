@@ -1,7 +1,7 @@
 ---
 name: lightweight-smart-agent
 description: "轻量聪明智能生命体。搜索先行，找到最优解再落实。Use when 进化、新增技能、修改配置、写脚本。"
-version: 1.1.22
+version: 1.1.23
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -235,7 +235,7 @@ fact_store add:
 2. 查残留自动切换三处：`ps aux | grep -Ei 'model_health|model_router|fallback'`、`~/.hermes/scripts/`、cron 列表——命中项按第 1 条的四样判违规标准甄别：只有 model_health/model_router 进程、model_health/model_router/fallback_provider 脚本、cron 里的 fallback/health 任务才删；名字含 fallback 但属抓站/备份的脚本（见第 1 条）保留。发现真违规即删除，禁止重建。
 3. 网关健康探针端口是 **8642**（`curl 127.0.0.1:8642/health`）；18789 是错端口，别再试。
 4. `hermes cron list` 的 ⚠ 项：`HTTP 404 free period has ended` / `HTTP 403 not available in your region` 属模型侧瞬态，带 `recovered since` 即无需处理；禁止因此加 fallback 或 pin 模型（违反零绑定铁律）。
-5. `hermes skills check` 的 `update_available` 不等于要升：源失效、非必需技能跳过；本地改过的技能永不用 `--force` 覆盖。
+5. `hermes skills check` 的 `update_available` 不等于要升：源失效、非必需技能跳过；本地改过的技能永不用 `--force` 覆盖。2026-12-27 起还有 4 条 `source_unsearched`（deep-learning/keras/ml-pipeline/i-have-adhd）——Hermes 已不再从 ClawHub/skills.sh 源获取技能（v1.0.0+ 移除该源），本地副本保留、不可升级、属正常输出，别当成失败重装。update_available 仅剩 1password/memento-flashcards 2 项，均跳过不 `--force`。
 6. `fact_store` 工具 `add` 在 cron 上下文恒被拒，别用工具重试；进化决策要落库就直连 SQLite：`python3 ~/.hermes/scripts/proactive_learn.py`（内部 `gate_check` + `write_facts`）。坑：`gate_check` 曾用 `verdict\s*[=:]` 正则去匹配 `fact_gate` 的 JSON 输出 `{"verdict": "accept"}`，恒为 False 导致主动学习每天扫到候选却 0 落库；2026-11-25 已改为先 `json.loads` 再兼容纯文本，改完实测 gate_check=True、落库成功。
 7. 升级判断：patch 版若含存储层 / persistence 接口重构，无人值守 cron 暂缓；等完整发布说明版（如 v0.24.0）再评估。
 8. 审计「技能层残留违规指令」：配置层清干净还不够，旧技能可能仍教用户已否决的做法。用 `grep -RInE 'fallback_providers|model_health_daemon|fallback_chain|pin 模型' ~/.hermes/skills/*/SKILL.md` 扫一遍：命中的若是在教做（不是明令禁止），整篇重写为符合铁律的版本再回读验证。2026-11-26 发现 `hermes-model-health` v1.0.0 有整整 140 行教「修 fallback 路由 + 启自动轮替守护」，已重写为 v2.0.0 零绑定诊断版（311→92 行）。
@@ -286,3 +286,4 @@ fact_store add:
 23. 网络波动下的版本/下载判据（2026-12-25 实测）：`api.github.com` 可能返回 000（TLS 连接重置），`api.exa.ai` SSL EOF 使 web_extract 失效，`codeload` 可能先报完整大小但 gzip 流截断、重试下载被挂起（240s 超时）。判据：`git ls-remote --tags https://github.com/NousResearch/hermes-agent.git` 仍可用、能确认 tag/commit——这是版本真值，不依赖 API；下载 tarball 后必须 `python3 -c "import gzip; gzip.open(f,'rb').read()"` 校验，截断重试 2 遍，2 遍仍失败即放弃（别反复刷）。`hermes update --check` 假失效不等于无新版（见第 20 条）。本轮 `hermes skills check` 因网络挂起 120s 超时，未刷新 update_available 清单，沿用上次结果并注明。
 
 - v1.1.22 (2026-12-25): 12-25 22:00 运行本机 v1.0.7 (364f6582025d) + 网关 /health=1.0.7 + model.default=upstage/solar-mini-4-5:free；上游 v1.1.1（2026-12-24T20:49:16Z, 434000ac3d9fd14eb6ee118aba841528da4fc382）已发布（git ls-remote 确认 tag；stable 标记因 release 页不可达未核实；v1.1.0=da0bc9ced4a3a70c3c2458c23bd4fa187012638a，canary.20261225T064627Z-v1.1.1=843ea3bb571bbba8ca7a26dc9f85ef9715f32516），**未升**——cron 不能重启网关（#100179），且 v1.1.1 改动性质当日无法取得（见第 23 条），不凭猜测上。2026-12-24 22:15 本轮因模型侧 `RuntimeError: Connection error` 截断（非配置/网关故障），次日 22:00 本轮成功；cron 失败先分模型侧与配置侧再定处置。skills check 因网络挂起未刷新清单，沿用 1password/memento-flashcards/keras 并注明。
+- v1.1.23 (2026-12-27): 12-27 22:00 运行：本机 CLI/源码/网关均为 stable v1.1.1（`hermes --version`=1.1.1 local 4f19896848cf、`/health`=1.1.1、`--check`=Up to date）——已在最新稳定，无需升级；上游同日 canary.20261226T205946Z-v1.1.1 (2026-12-26T21:33:59Z) 属 canary 不升。v1.1.1 release notes 已核实（45 PR since v1.1.0 / 275 非 merge commit / 604 文件；内容：v1.1.0 网关移动端登录修复、大 subagent 扇出滚动窗口+花费上限、真实 profile 浏览器选择、后续轮次可提供视频/音频、Desktop 提示缓存说明、按机器过滤群聊 agent、Linux AppImage 回滚保护；无存储层/persistence 重构 → 即使想升也可升）。skills check 本次刷新成功：2 项 update_available (1password/memento-flashcards，跳过不 --force) + 4 条 source_unsearched（deep-learning/keras/ml-pipeline/i-have-adhd，Hermes 已不再从 ClawHub/skills.sh 源取技能，属正常）。零绑定链干净（fallback list 空 / fallback_providers [] / model.default=upstage/solar-mini-4-5:free）。stale_abort_retry job 46920ed172b8 仍 active，`cron.retry_stale_abort` 键仍不存在、PR #144493 仍 open → 22:45 单次重跑 job 继续必要。本轮 12-26 22:00 因模型侧 `RuntimeError: Connection error` 报失败（非配置/网关故障）。技能本次仅加第 5 条 source_unsearched 语义 + 版本号（纯文字/已确认 API 漂移，无需 holdout 评测）。
