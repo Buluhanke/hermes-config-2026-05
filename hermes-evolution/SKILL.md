@@ -697,4 +697,6 @@ Jarvis 启动脚本：`~/.hermes/scripts/jarvis_start.sh`（4 步自检）
 
 **数据写入硬规则（本轮新增 ⑧）**：⑧ cron 下多任务并发写库——本轮 703→712 之间 9 条来自 22:0x 以外的并发任务，轮间快照不能报 ID 段；每次写入前重读 `MAX+1`、写后查 `bad_id`/`no_kw` 并逐条 LIKE 召回新 rowid，别用上一轮统计报"新增 ID"。
 
+**数据写入硬规则（2026-12-30 补 ⑨，回弹 9 条实战）**：⑨ 若 `without_keywords` 回弹，**先找写入者再决定补标签还是断根**——`grep -rIn "INSERT INTO facts" ~/.hermes/scripts ~/.hermes/cron`，逐条看 tags 表达式；只补标签不改生成器，垃圾会随下一轮学习循环长回来（11-28 即生成器黑手 `b_paper()` 直插裸标题摘要，改为落 `knowledge/arxiv/` 后二次运行 delta 0 才算断根）。本轮同型 3 处已就地修复（不动 audit 口径，只改写入）：`ai_knowledge_collector.sh` 已采集条、`self_evolution.sh` 两条 alert 条（telegram/pool / disk 触发），全部改为 `'keywords: ... | orig_tags: ...'`；`bash -n` 通过，`no_kw`=0、integrity ok。日常自检别等回弹：每次写库前后各查 `SELECT COUNT(*) FROM facts WHERE tags NOT LIKE 'keywords:%'` 应为 0（12-11/12-12/12-15/12-17 均是并发任务直插、非生成器，属于个例补位）。
+
 **本轮落地/未落地**：双方向均走完。已落地：6 条知识落库（1680–1685：Skill-SEC / CASCADE / OSWorld 12-16 / harness-evolve / Proteus / penguin-harness v0.2.23）+ 6 条 tags 修复（1670–1675）+ 备份 20261217-0937 + SKILL.md 固化（L3 ㉚–㉞ + 硬规则 ⑧）+ b_paper 复核（712→712→712，delta 0）。未落地仍是 Collective Wisdom 组织级共享、SearXNG+Firecrawl 双 backend（本机无 Docker）。
