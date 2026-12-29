@@ -230,6 +230,12 @@ fact_store add:
 
 ---
 
+### 版本日志管理（2026-12-29 新增）
+
+- 版本日志累积会让 SKILL.md 超过 linter 24k 字符警告（实测 30,158 字符，2026-12-29）。**正文只留 1–2 条最新日志**，其余归 `references/version-logs.md`；归档用一次整段替换（删旧块 + 写新条），不要一条条删，否则容易漏编号项 23/24 这类检查清单内容（编号项不归档）。
+- 归档后必须复跑 `wc -m`（<24k 即过线）+ `git diff --stat` 确认只动日志块，commit 记录前置基线与后续 commit 做 provenance（技能无版本号）。
+- 版本偏向（新增）：`/health` 可能报告 Desktop 应用 bundle 版本（1.1.2），而 `hermes --version` 仍是 git checkout 版本（1.1.1）——Desktop 自动更新 ≠ CLI/源码升级。判据：`plutil -p /Applications/Hermes Agent.app/Contents/Info.plist | grep CFBundleShortVersionString` vs `git -C ~/.hermes/hermes-agent describe --tags`；cron 实际执行运行时以网关 `/health` 为准，不要因 CLI 落后误报"需要升级"，也不要在 cron 里跑 `hermes update`（#100179 SIGUSR1 排空，网关重启延到会话结束）。
+
 ### 夜间进化 cron 检查清单（每次按序跑，已实测）
 1. `hermes --version` + `hermes update --check` 确认版本差；`hermes fallback list` 与 `hermes config get fallback_providers` 必须为空 / `[]`。非空先 `printf 'y\n' | hermes fallback clear`（交互命令，直接跑会被 `[y/N]` 取消），再复验。零绑定铁律只针对**主模型** fallback，以下三者不是违规、一律不动别误删：`config.yaml` 的 `auxiliary.{vision,compression,approval,title_generation,web_extract}.fallback_chain`（辅助任务备用模型链，与 `fallback_providers` 是两个不同特性）；名字含 fallback 的脚本如 `broadcast_fallback.py`（Playwright 抓站兜底）/ `hermes_terabox_fallback.md`（备份方案），与模型自动切换无关；`moa` 预设里的 reference_models 只要 `enabled: false` 就不算绑定。判违规只认四样：`hermes fallback list` 非空、`fallback_providers` 非空、cron job 有 `pinned`/`model` 字段、有 model_health/model_router 进程或脚本。
 2. 查残留自动切换三处：`ps aux | grep -Ei 'model_health|model_router|fallback'`、`~/.hermes/scripts/`、cron 列表——命中项按第 1 条的四样判违规标准甄别：只有 model_health/model_router 进程、model_health/model_router/fallback_provider 脚本、cron 里的 fallback/health 任务才删；名字含 fallback 但属抓站/备份的脚本（见第 1 条）保留。发现真违规即删除，禁止重建。
